@@ -81,7 +81,6 @@
 
     <!-- DESKTOP LINKS-NAVIGATION (SPOTIFY SIDEBAR) -->
     <aside class="hidden md:flex w-60 bg-rail p-2 flex-col gap-2 shrink-0">
-      <!-- Hauptnavigation -->
       <div class="bg-bg rounded-xl p-3 space-y-1">
         <div class="flex items-center gap-2.5 px-2 pb-2.5">
           <div class="w-7 h-7 rounded-full bg-accent text-black flex items-center justify-center">
@@ -106,7 +105,6 @@
         </button>
       </div>
 
-      <!-- Bibliothek & Playlists -->
       <div class="bg-bg rounded-xl p-3 flex-1 flex flex-col min-h-0">
         <div class="flex items-center justify-between px-2 pb-2">
           <span class="text-xs font-medium text-neutral-400">Bibliothek</span>
@@ -140,18 +138,16 @@
     <div class="flex-1 flex flex-col min-w-0 bg-bg md:my-2 md:mr-2 md:rounded-xl overflow-hidden">
 
       <!-- TOP-HEADER -->
-      <header class="bg-bg/90 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-3 border-b border-border/60 z-20">
-        <!-- Mobile Marken-Logo -->
+      <header class="bg-bg/90 backdrop-blur-md px-3 sm:px-4 py-3 flex items-center justify-between gap-2 sm:gap-3 border-b border-border/60 z-20">
         <div class="flex md:hidden items-center gap-2 shrink-0">
           <div class="w-7 h-7 rounded-full bg-accent text-black flex items-center justify-center">
             <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
           </div>
-          <span class="text-base font-medium text-white">DriveTune</span>
+          <span class="text-sm sm:text-base font-medium text-white">DriveTune</span>
         </div>
 
-        <!-- Runde Spotify-Suchleiste -->
-        <div class="relative flex-1 max-w-md">
-          <svg class="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <div class="relative flex-1 max-w-md min-w-0">
+          <svg class="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/>
           </svg>
           <input
@@ -159,17 +155,16 @@
             id="searchInput"
             onfocus="if(appState.view !== 'search') switchView('search')"
             oninput="handleSearchInput()"
-            placeholder="Was möchtest du hören?"
-            class="w-full pl-10 pr-8 py-2 rounded-full bg-card hover:bg-hover focus:bg-hover border border-transparent focus:border-neutral-600 text-sm font-normal text-white placeholder-neutral-400 focus:outline-none transition"
+            placeholder="Suche..."
+            class="w-full pl-9 pr-7 py-2 rounded-full bg-card hover:bg-hover focus:bg-hover border border-transparent focus:border-neutral-600 text-xs sm:text-sm font-normal text-white placeholder-neutral-400 focus:outline-none transition"
           />
-          <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white text-xs">✕</button>
+          <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white text-xs">✕</button>
         </div>
 
-        <!-- Rechts: Google Drive Status & Zahnrad -->
-        <div class="flex items-center gap-2 shrink-0">
-          <button id="driveAuthBtn" onclick="handleDriveAuth()" class="px-3.5 py-1.5 rounded-full bg-card hover:bg-hover border border-border text-xs font-medium text-white flex items-center gap-2 transition">
-            <span id="driveStatusDot" class="w-2 h-2 rounded-full bg-neutral-500"></span>
-            <span id="driveAuthLabel">Mit Google Drive verbinden</span>
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button id="driveAuthBtn" onclick="handleDriveAuth()" class="px-3 py-1.5 rounded-full bg-card hover:bg-hover border border-border text-xs font-medium text-white flex items-center gap-1.5 transition">
+            <span id="driveStatusDot" class="w-2 h-2 rounded-full bg-neutral-500 shrink-0"></span>
+            <span id="driveAuthLabel" class="truncate max-w-[110px] sm:max-w-none">Verbinden</span>
           </button>
 
           <button onclick="openSettingsModal()" title="Einstellungen" class="p-2 rounded-full bg-card hover:bg-hover text-neutral-300 hover:text-white transition">
@@ -181,7 +176,7 @@
         </div>
       </header>
 
-      <!-- KOMPAKTER SCAN-/STATUS-BALKEN (NUR WENN AKTIV ODER FEHLER) -->
+      <!-- KOMPAKTER SCAN-/STATUS-BALKEN -->
       <div id="statusBar" class="hidden bg-card/95 border-b border-border px-4 py-1.5 text-xs flex items-center justify-between gap-2">
         <div class="flex items-center gap-2 min-w-0">
           <span id="statusPulse" class="w-2 h-2 rounded-full bg-accent animate-pulse shrink-0"></span>
@@ -197,7 +192,7 @@
     </div>
   </div>
 
-  <!-- MOBILE UNTERE NAVIGATION (SPOTIFY TAB BAR) -->
+  <!-- MOBILE UNTERE NAVIGATION -->
   <nav class="md:hidden bg-rail border-t border-border px-2 py-1.5 flex items-center justify-around z-20">
     <button onclick="switchView('home')" id="nav-mob-home" class="mob-nav flex flex-col items-center gap-0.5 px-3 py-1 text-white">
       <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3l9-8z"/></svg>
@@ -213,7 +208,7 @@
     </button>
   </nav>
 
-  <!-- ECHTE SPOTIFY-PLAYER-LEISTE UNTEN -->
+  <!-- PLAYER-LEISTE UNTEN -->
   <footer class="bg-card border-t border-border px-3 sm:px-4 py-2.5 z-30">
     <div class="max-w-7xl mx-auto flex items-center justify-between gap-3">
 
@@ -266,14 +261,12 @@
       </div>
 
       <!-- RECHTS: DJ-CROSSFADE, CONNECT (SONOS), LAUTSTÄRKE -->
-      <div class="hidden md:flex items-center justify-end gap-3 w-1/3">
-        <!-- DJ Crossfade Schalter -->
+      <div class="flex items-center justify-end gap-2 sm:gap-3 sm:w-1/3">
         <button onclick="cycleCrossfade()" id="djCrossfadeBtn" title="DJ-Crossfade umschalten" class="px-2 py-1 rounded-full bg-bg border border-border text-[11px] text-neutral-300 hover:text-white flex items-center gap-1 transition">
           <span class="text-accent">DJ</span>
           <span id="djCrossfadeLabel">10s</span>
         </button>
 
-        <!-- Connect / Sonos Geräteauswahl -->
         <div class="relative">
           <button onclick="toggleConnectMenu()" id="connectBtn" title="Gerät auswählen" class="p-1.5 rounded-full text-neutral-300 hover:text-white transition flex items-center gap-1">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
@@ -286,8 +279,7 @@
           </div>
         </div>
 
-        <!-- Lautstärke -->
-        <div class="flex items-center gap-1.5 w-24">
+        <div class="hidden md:flex items-center gap-1.5 w-24">
           <button onclick="toggleMute()" class="text-neutral-400 hover:text-white">
             <svg id="volIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M11 5L6 9H2v6h4l5 4V5z"/></svg>
           </button>
@@ -296,7 +288,6 @@
       </div>
     </div>
 
-    <!-- Mobile Mini-Fortschrittsbalken -->
     <div class="flex sm:hidden items-center gap-2 mt-1.5 text-[10px] text-neutral-400">
       <span id="timeCurrentMob" class="w-7 text-right tabular-nums">0:00</span>
       <input type="range" id="seekBarMob" min="0" max="100" step="0.1" value="0" oninput="seekAudio(this.value)" class="flex-1" />
@@ -304,7 +295,7 @@
     </div>
   </footer>
 
-  <!-- EINSTELLUNGS-MODAL (CLIENT-ID, ORDNER, SCAN, CACHE) -->
+  <!-- EINSTELLUNGS-MODAL -->
   <div id="settingsModal" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
     <div class="bg-card border border-border rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between border-b border-border pb-3">
@@ -323,8 +314,8 @@
         <div>
           <label class="block text-neutral-400 mb-1">Suchbereich in Google Drive</label>
           <select id="cfgScanMode" onchange="toggleCfgFolderInput()" class="w-full px-3 py-2 rounded-xl bg-bg border border-border text-white focus:outline-none focus:border-accent">
-            <option value="folder">Bestimmter Musik-Ordner</option>
             <option value="global">Gesamtes Google Drive durchsuchen</option>
+            <option value="folder">Bestimmter Musik-Ordner</option>
           </select>
         </div>
 
@@ -400,14 +391,207 @@
     const DEFAULT_CLIENT_ID = "1019644579053-0guflq0t2495e9nkrg621iik4mvb4q2k.apps.googleusercontent.com";
     const DEFAULT_FOLDER_ID = "17m-jClN7dQ4MR9XAe6J-FnxDucKJHKgl";
     const DRIVE_PARAMS = "supportsAllDrives=true&includeItemsFromAllDrives=true";
-// ... existing code ... -->
+    const SCOPES = "https://www.googleapis.com/auth/drive.readonly";
+    const PAGE_SIZE = 100;
+
+    const appState = {
+      view: "home", // 'home' | 'search' | 'library' | 'collection'
+      collection: null, // { type, title, subtitle, tracks }
       libraryTab: "playlists", // 'playlists' | 'artists' | 'albums' | 'folders'
       searchFilter: "all", // 'all' | 'flac' | 'mp3' | 'folders'
       clientId: localStorage.getItem("dt_client_id") || DEFAULT_CLIENT_ID,
       folderId: localStorage.getItem("dt_folder_id") || DEFAULT_FOLDER_ID,
       scanMode: localStorage.getItem("dt_scan_mode") || "global",
       crossfadeSec: Number(localStorage.getItem("dt_crossfade") ?? 10),
-// ... existing code ... -->
+      speaker: localStorage.getItem("dt_speaker") || "Dieser Browser",
+      accessToken: null,
+      tokenClient: null,
+      isScanning: false,
+      allTracks: [],
+      favorites: JSON.parse(localStorage.getItem("dt_favorites") || "[]"),
+      playlists: JSON.parse(localStorage.getItem("dt_playlists") || "[]"),
+      queue: [],
+      currentIndex: -1,
+      isPlaying: false,
+      shuffle: false,
+      repeat: "none", // 'none' | 'all' | 'one'
+      volume: Number(localStorage.getItem("dt_volume") ?? 1),
+      muted: false,
+      visibleLimit: PAGE_SIZE,
+      pendingAddTrackId: null
+    };
+
+    // Dual-Audio-Decks für echten 10-Sekunden-DJ-Crossfade
+    const deckA = new Audio();
+    const deckB = new Audio();
+    deckA.crossOrigin = "anonymous";
+    deckB.crossOrigin = "anonymous";
+    let activeDeck = deckA;
+    let standbyDeck = deckB;
+    let activeBlobUrl = null;
+    let standbyBlobUrl = null;
+    let crossfadeTriggered = false;
+    let fadeInterval = null;
+
+    // =========================================================================
+    // INDEXEDDB CACHE FÜR SCHNELLES LADEN DER MUSIKBIBLIOTHEK
+    // =========================================================================
+    const DB_NAME = "DriveTuneDB";
+    const STORE_NAME = "tracks";
+
+    function openDb() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME, { keyPath: "id" });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function loadCachedTracks() {
+      try {
+        const db = await openDb();
+        return await new Promise((resolve) => {
+          const tx = db.transaction(STORE_NAME, "readonly");
+          const store = tx.objectStore(STORE_NAME);
+          const req = store.getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => resolve([]);
+        });
+      } catch {
+        return [];
+      }
+    }
+
+    async function saveCachedTracks(tracks) {
+      try {
+        const db = await openDb();
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        const store = tx.objectStore(STORE_NAME);
+        store.clear();
+        for (const t of tracks) {
+          store.put(t);
+        }
+      } catch (e) {
+        console.warn("IndexedDB Speicherfehler:", e);
+      }
+    }
+
+    async function clearLibraryCache() {
+      try {
+        const db = await openDb();
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).clear();
+      } catch {}
+      appState.allTracks = [];
+      updateSidebarCounters();
+      renderCurrentView();
+      const cacheLabel = document.getElementById("cfgCacheCount");
+      if (cacheLabel) cacheLabel.textContent = "Bibliothek: 0 Titel";
+      showStatus("Bibliotheks-Cache geleert.", false);
+    }
+
+    // =========================================================================
+    // INITIALISIERUNG & GOOGLE OAUTH
+    // =========================================================================
+    window.addEventListener("DOMContentLoaded", async () => {
+      updateCrossfadeUI();
+      renderSpeakerOptions();
+      setupDeckEvents(deckA);
+      setupDeckEvents(deckB);
+
+      const cached = await loadCachedTracks();
+      if (cached.length > 0) {
+        appState.allTracks = cached;
+      }
+
+      updateSidebarCounters();
+      renderSidebarPlaylists();
+      renderCurrentView();
+      initGoogleIdentity();
+
+      document.addEventListener("click", (e) => {
+        const popup = document.getElementById("connectPopup");
+        const btn = document.getElementById("connectBtn");
+        if (popup && btn && !popup.contains(e.target) && !btn.contains(e.target)) {
+          popup.classList.add("hidden");
+        }
+      });
+    });
+
+    function initGoogleIdentity(retries = 0) {
+      if (window.google && google.accounts && google.accounts.oauth2) {
+        appState.tokenClient = google.accounts.oauth2.initTokenClient({
+          client_id: appState.clientId,
+          scope: SCOPES,
+          callback: async (resp) => {
+            if (resp.error) {
+              showStatus(`Google-Anmeldung fehlgeschlagen: ${resp.error}`, true);
+              return;
+            }
+            appState.accessToken = resp.access_token;
+            updateAuthUI(true);
+            if (appState.allTracks.length === 0) {
+              await scanGoogleDrive();
+            } else {
+              showStatus(`Verbunden • ${appState.allTracks.length.toLocaleString("de-DE")} Titel geladen`, false);
+            }
+          }
+        });
+      } else if (retries < 25) {
+        setTimeout(() => initGoogleIdentity(retries + 1), 250);
+      }
+    }
+
+    function handleDriveAuth() {
+      if (!appState.clientId || appState.clientId.includes("DEINE_CLIENT_ID")) {
+        openSettingsModal("Bitte zuerst eine gültige Google OAuth Client-ID eintragen.");
+        return;
+      }
+      if (!appState.tokenClient) {
+        initGoogleIdentity();
+      }
+      if (!appState.tokenClient) {
+        showStatus("Google Anmeldedienst lädt noch – bitte kurz warten und erneut tippen.", true);
+        return;
+      }
+      appState.tokenClient.requestAccessToken({ prompt: appState.accessToken ? "" : "consent" });
+    }
+
+    function updateAuthUI(connected) {
+      const dot = document.getElementById("driveStatusDot");
+      const label = document.getElementById("driveAuthLabel");
+      if (connected) {
+        dot.className = "w-2 h-2 rounded-full bg-accent shrink-0";
+        label.textContent = "Verbunden";
+      } else {
+        dot.className = "w-2 h-2 rounded-full bg-neutral-500 shrink-0";
+        label.textContent = "Verbinden";
+      }
+    }
+
+    // =========================================================================
+    // GOOGLE DRIVE MUSIK-SCANNER
+    // =========================================================================
+    async function scanGoogleDrive() {
+      if (!appState.accessToken) {
+        handleDriveAuth();
+        return;
+      }
+      if (appState.isScanning) return;
+
+      appState.isScanning = true;
+      const found = [];
+      const visited = new Set();
+
+      try {
+        showStatus("Starte Musik-Scan in Google Drive...", false);
+
         if (appState.scanMode === "global") {
           let pageToken = null;
           let page = 0;
@@ -428,12 +612,12 @@
             pageToken = data.nextPageToken;
           } while (pageToken);
 
-          // Falls über globale Suche nichts direkt gefunden wurde (z. B. reine Verknüpfung auf Computer-Ordner),
-          // automatisch alle Ordner-Verknüpfungen in "Meine Ablage" auflösen und rekursiv scannen
           if (found.length === 0) {
             const shortcutsUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent("mimeType = 'application/vnd.google-apps.shortcut' and trashed = false")}&fields=${encodeURIComponent("files(id, name, shortcutDetails)")}&${DRIVE_PARAMS}`;
             const shortcutData = await fetchDriveApi(shortcutsUrl);
-            const folderShortcuts = (shortcutData.files || []).filter(s => s.shortcutDetails?.targetMimeType === "application/vnd.google-apps.folder" && s.shortcutDetails?.targetId);
+            const folderShortcuts = (shortcutData.files || []).filter(
+              (s) => s.shortcutDetails?.targetMimeType === "application/vnd.google-apps.folder" && s.shortcutDetails?.targetId
+            );
             for (const sc of folderShortcuts) {
               await scanFolderRecursive(sc.shortcutDetails.targetId, sc.name || "Musik", found, visited);
             }
@@ -450,7 +634,24 @@
         }
 
         found.sort((a, b) => a.title.localeCompare(b.title, "de"));
-// ... existing code ... -->
+        appState.allTracks = found;
+        await saveCachedTracks(found);
+        updateSidebarCounters();
+        renderCurrentView();
+
+        if (found.length > 0) {
+          showStatus(`Scan abgeschlossen • ${found.length.toLocaleString("de-DE")} Titel bereit`, false);
+        } else {
+          showStatus("Keine Audiodateien gefunden. Prüfe Ordner-ID oder Suchbereich.", true);
+        }
+      } catch (err) {
+        console.error(err);
+        showStatus(`Fehler beim Laden: ${err.message}`, true);
+      } finally {
+        appState.isScanning = false;
+      }
+    }
+
     async function scanFolderRecursive(rootId, rootName, found, visited) {
       const queue = [{ id: rootId, path: rootName }];
 
@@ -504,9 +705,938 @@
     }
 
     async function fetchDriveApi(url) {
-// ... existing code ... -->
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${appState.accessToken}` }
+      });
+      if (res.status === 401) {
+        appState.accessToken = null;
+        updateAuthUI(false);
+        throw new Error("Sitzung abgelaufen – bitte erneut verbinden.");
+      }
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try {
+          const errJson = await res.json();
+          if (errJson.error?.message) msg = errJson.error.message;
+        } catch {}
+        throw new Error(msg);
+      }
+      return res.json();
+    }
+
+    function mapDriveFileToTrack(file, folderPath) {
+      const name = file.name || "";
+      const extMatch = name.match(/\.([a-z0-9]{2,5})$/i);
+      const ext = extMatch ? extMatch[1].toLowerCase() : "";
+      const audioExts = ["mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "wma"];
+      if (!audioExts.includes(ext) && !(file.mimeType || "").startsWith("audio/")) {
+        return null;
+      }
+
+      const baseName = name.replace(/\.[^/.]+$/, "");
+      let artist = "Unbekannter Künstler";
+      let title = baseName;
+
+      // Versuche "Künstler - Titel" aus Dateinamen zu erkennen
+      const cleanName = baseName.replace(/^\d{1,3}[\s._-]+/, "");
+      if (cleanName.includes(" - ")) {
+        const parts = cleanName.split(" - ");
+        artist = parts[0].trim() || artist;
+        title = parts.slice(1).join(" - ").trim() || title;
+      } else {
+        const folderParts = folderPath.split(" / ");
+        if (folderParts.length >= 2) {
+          artist = folderParts[folderParts.length - 2] || folderParts[folderParts.length - 1];
+        }
+      }
+
+      const folderParts = folderPath.split(" / ");
+      const album = folderParts[folderParts.length - 1] || "Google Drive";
+      const isFlac = ext === "flac" || ext === "wav";
+      const sizeBytes = Number(file.size || 0);
+      const qualityTag = isFlac ? "FLAC Lossless" : `${ext.toUpperCase()}`;
+
+      return {
+        id: file.id,
+        name,
+        title,
+        artist,
+        album,
+        folder: folderPath,
+        ext,
+        isFlac,
+        qualityTag,
+        size: sizeBytes,
+        mimeType: file.mimeType || (isFlac ? "audio/flac" : "audio/mpeg")
+      };
+    }
+
+    // =========================================================================
+    // AUDIO-WIEDERGABE & 10-SEKUNDEN DJ-CROSSFADE
+    // =========================================================================
+    function setupDeckEvents(deck) {
+      deck.addEventListener("timeupdate", () => {
+        if (deck !== activeDeck) return;
+        const cur = deck.currentTime || 0;
+        const dur = deck.duration || 0;
+        updateProgressUI(cur, dur);
+
+        // 10-Sekunden Crossfade vor Titelende auslösen
+        if (
+          appState.crossfadeSec > 0 &&
+          !crossfadeTriggered &&
+          dur > appState.crossfadeSec + 3 &&
+          dur - cur <= appState.crossfadeSec &&
+          appState.repeat !== "one"
+        ) {
+          crossfadeTriggered = true;
+          nextTrack(true);
+        }
+      });
+
+      deck.addEventListener("ended", () => {
+        if (deck !== activeDeck) return;
+        if (appState.repeat === "one") {
+          deck.currentTime = 0;
+          deck.play().catch(() => {});
+          return;
+        }
+        if (!crossfadeTriggered) {
+          nextTrack(false);
+        }
+      });
+
+      deck.addEventListener("play", () => {
+        if (deck === activeDeck) {
+          appState.isPlaying = true;
+          updatePlayPauseUI();
+          renderCurrentView();
+        }
+      });
+
+      deck.addEventListener("pause", () => {
+        if (deck === activeDeck) {
+          appState.isPlaying = false;
+          updatePlayPauseUI();
+          renderCurrentView();
+        }
+      });
+    }
+
+    async function fetchTrackBlobUrl(track) {
+      if (!appState.accessToken) {
+        handleDriveAuth();
+        throw new Error("Bitte zuerst mit Google Drive verbinden.");
+      }
+      const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(track.id)}?alt=media&${DRIVE_PARAMS}`;
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${appState.accessToken}` }
+      });
+      if (res.status === 401) {
+        appState.accessToken = null;
+        updateAuthUI(false);
+        throw new Error("Sitzung abgelaufen – bitte neu verbinden.");
+      }
+      if (!res.ok) throw new Error(`Stream-Fehler (${res.status})`);
+      const blob = await res.blob();
+      return URL.createObjectURL(blob);
+    }
+
+    async function playTrackFromList(list, index, useCrossfade = false) {
+      if (!list || list.length === 0) return;
+      appState.queue = list;
+      appState.currentIndex = index;
+      const track = appState.queue[index];
+      if (!track) return;
+
+      updatePlayerBar(track);
+      updateMediaSession(track);
+
+      try {
+        showStatus(`Lade ${track.isFlac ? "FLAC Lossless" : track.ext.toUpperCase()}: ${track.title}...`, false);
+        const blobUrl = await fetchTrackBlobUrl(track);
+        hideStatus();
+
+        if (useCrossfade && appState.crossfadeSec > 0 && !activeDeck.paused) {
+          // Crossfade zwischen activeDeck und standbyDeck
+          if (standbyBlobUrl) URL.revokeObjectURL(standbyBlobUrl);
+          standbyBlobUrl = blobUrl;
+          standbyDeck.src = blobUrl;
+          standbyDeck.volume = 0;
+          await standbyDeck.play();
+
+          const oldDeck = activeDeck;
+          const newDeck = standbyDeck;
+          const oldUrl = activeBlobUrl;
+
+          activeDeck = newDeck;
+          standbyDeck = oldDeck;
+          activeBlobUrl = blobUrl;
+          standbyBlobUrl = null;
+          crossfadeTriggered = false;
+
+          const targetVol = appState.muted ? 0 : appState.volume;
+          const steps = 25;
+          const stepMs = (appState.crossfadeSec * 1000) / steps;
+          let step = 0;
+
+          if (fadeInterval) clearInterval(fadeInterval);
+          fadeInterval = setInterval(() => {
+            step++;
+            const ratio = Math.min(1, step / steps);
+            newDeck.volume = targetVol * ratio;
+            oldDeck.volume = Math.max(0, targetVol * (1 - ratio));
+            if (step >= steps) {
+              clearInterval(fadeInterval);
+              oldDeck.pause();
+              oldDeck.src = "";
+              if (oldUrl) URL.revokeObjectURL(oldUrl);
+            }
+          }, stepMs);
+        } else {
+          if (fadeInterval) clearInterval(fadeInterval);
+          standbyDeck.pause();
+          standbyDeck.src = "";
+          if (standbyBlobUrl) {
+            URL.revokeObjectURL(standbyBlobUrl);
+            standbyBlobUrl = null;
+          }
+
+          activeDeck.pause();
+          if (activeBlobUrl) URL.revokeObjectURL(activeBlobUrl);
+          activeBlobUrl = blobUrl;
+          activeDeck.src = blobUrl;
+          activeDeck.volume = appState.muted ? 0 : appState.volume;
+          crossfadeTriggered = false;
+          await activeDeck.play();
+        }
+      } catch (err) {
+        showStatus(err.message, true);
+      }
+    }
+
+    function togglePlay() {
+      if (!activeDeck.src) {
+        const list = appState.queue.length ? appState.queue : appState.allTracks;
+        if (list.length > 0) playTrackFromList(list, 0, false);
+        return;
+      }
+      if (activeDeck.paused) {
+        activeDeck.play().catch(() => {});
+      } else {
+        activeDeck.pause();
+      }
+    }
+
+    function nextTrack(fromCrossfade = false) {
+      if (appState.queue.length === 0) return;
+      let nextIdx;
+      if (appState.shuffle && appState.queue.length > 1) {
+        nextIdx = Math.floor(Math.random() * appState.queue.length);
+      } else {
+        nextIdx = appState.currentIndex + 1;
+        if (nextIdx >= appState.queue.length) {
+          if (appState.repeat === "all") nextIdx = 0;
+          else return;
+        }
+      }
+      playTrackFromList(appState.queue, nextIdx, fromCrossfade);
+    }
+
+    function prevTrack() {
+      if (appState.queue.length === 0) return;
+      if (activeDeck.currentTime > 4) {
+        activeDeck.currentTime = 0;
+        return;
+      }
+      const prevIdx = appState.currentIndex > 0 ? appState.currentIndex - 1 : 0;
+      playTrackFromList(appState.queue, prevIdx, false);
+    }
+
+    function seekAudio(percent) {
+      if (!activeDeck.duration) return;
+      activeDeck.currentTime = (Number(percent) / 100) * activeDeck.duration;
+    }
+
+    function setVolume(val) {
+      appState.volume = Number(val);
+      appState.muted = appState.volume === 0;
+      localStorage.setItem("dt_volume", String(appState.volume));
+      activeDeck.volume = appState.muted ? 0 : appState.volume;
+    }
+
+    function toggleMute() {
+      appState.muted = !appState.muted;
+      activeDeck.volume = appState.muted ? 0 : appState.volume;
+      const bar = document.getElementById("volumeBar");
+      if (bar) bar.value = appState.muted ? 0 : appState.volume;
+    }
+
+    function toggleShuffle() {
+      appState.shuffle = !appState.shuffle;
+      const btn = document.getElementById("btnShuffle");
+      btn.classList.toggle("text-accent", appState.shuffle);
+      btn.classList.toggle("text-neutral-400", !appState.shuffle);
+    }
+
+    function cycleRepeat() {
+      const order = ["none", "all", "one"];
+      appState.repeat = order[(order.indexOf(appState.repeat) + 1) % order.length];
+      const btn = document.getElementById("btnRepeat");
+      const dot = document.getElementById("repeatOneDot");
+      btn.classList.toggle("text-accent", appState.repeat !== "none");
+      btn.classList.toggle("text-neutral-400", appState.repeat === "none");
+      dot.classList.toggle("hidden", appState.repeat !== "one");
+    }
+
+    function cycleCrossfade() {
+      const options = [0, 5, 10];
+      appState.crossfadeSec = options[(options.indexOf(appState.crossfadeSec) + 1) % options.length];
+      localStorage.setItem("dt_crossfade", String(appState.crossfadeSec));
+      updateCrossfadeUI();
+    }
+
+    function updateCrossfadeUI() {
+      const lbl = document.getElementById("djCrossfadeLabel");
+      if (lbl) lbl.textContent = appState.crossfadeSec === 0 ? "Aus" : `${appState.crossfadeSec}s`;
+    }
+
+    function updateMediaSession(track) {
+      if (!("mediaSession" in navigator)) return;
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: track.title,
+        artist: track.artist,
+        album: track.album
+      });
+      navigator.mediaSession.setActionHandler("play", () => togglePlay());
+      navigator.mediaSession.setActionHandler("pause", () => togglePlay());
+      navigator.mediaSession.setActionHandler("previoustrack", () => prevTrack());
+      navigator.mediaSession.setActionHandler("nexttrack", () => nextTrack(false));
+    }
+
+    // =========================================================================
+    // CONNECT / SONOS GERÄTE-AUSWAHL
+    // =========================================================================
+    function toggleConnectMenu() {
+      document.getElementById("connectPopup").classList.toggle("hidden");
+    }
+
+    function renderSpeakerOptions() {
+      const speakers = ["Dieser Browser", "Sonos Wohnzimmer", "Sonos Küche", "Sonos Schlafzimmer"];
+      const list = document.getElementById("speakerOptionsList");
+      if (!list) return;
+      list.innerHTML = speakers.map((sp) => {
+        const active = appState.speaker === sp;
+        return `
+          <button onclick="selectSpeaker('${sp}')" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-hover ${active ? "text-accent font-medium" : "text-neutral-300"}">
+            <span>${sp}</span>
+            ${active ? "<span>●</span>" : ""}
+          </button>
+        `;
+      }).join("");
+    }
+
+    function selectSpeaker(name) {
+      appState.speaker = name;
+      localStorage.setItem("dt_speaker", name);
+      renderSpeakerOptions();
+      document.getElementById("connectPopup").classList.add("hidden");
+      showStatus(`Wiedergabeziel: ${name}`, false);
+    }
+
+    // =========================================================================
+    // FAVORITEN & PLAYLISTS
+    // =========================================================================
+    function isFavorite(id) {
+      return appState.favorites.includes(id);
+    }
+
+    function toggleFavorite(id, e) {
+      if (e) e.stopPropagation();
+      if (isFavorite(id)) {
+        appState.favorites = appState.favorites.filter((x) => x !== id);
+      } else {
+        appState.favorites.push(id);
+      }
+      localStorage.setItem("dt_favorites", JSON.stringify(appState.favorites));
+      updateSidebarCounters();
+      updatePlayerHeart();
+      renderCurrentView();
+    }
+
+    function toggleCurrentFavorite() {
+      const current = appState.queue[appState.currentIndex];
+      if (current) toggleFavorite(current.id);
+    }
+
+    function openNewPlaylistModal() {
+      const modal = document.getElementById("newPlaylistModal");
+      document.getElementById("newPlaylistName").value = "";
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function createPlaylist() {
+      const name = document.getElementById("newPlaylistName").value.trim();
+      if (!name) return;
+      appState.playlists.push({
+        id: "pl_" + Date.now(),
+        name,
+        trackIds: []
+      });
+      localStorage.setItem("dt_playlists", JSON.stringify(appState.playlists));
+      closeModal("newPlaylistModal");
+      renderSidebarPlaylists();
+      if (appState.view === "library") renderCurrentView();
+    }
+
+    function openAddToPlaylistModal(trackId, e) {
+      if (e) e.stopPropagation();
+      const track = appState.allTracks.find((t) => t.id === trackId);
+      if (!track) return;
+      appState.pendingAddTrackId = trackId;
+      document.getElementById("addTrackTitlePreview").textContent = `${track.artist} – ${track.title}`;
+      const box = document.getElementById("addPlaylistChoices");
+      if (appState.playlists.length === 0) {
+        box.innerHTML = `<p class="text-xs text-neutral-400 py-2">Noch keine Playlists vorhanden.</p>`;
+      } else {
+        box.innerHTML = appState.playlists.map((pl) => `
+          <button onclick="addTrackToPlaylist('${pl.id}')" class="w-full text-left px-3 py-2 rounded-lg bg-bg hover:bg-hover text-xs text-white flex items-center justify-between">
+            <span class="truncate">${escapeHtml(pl.name)}</span>
+            <span class="text-neutral-400">${pl.trackIds.length}</span>
+          </button>
+        `).join("");
+      }
+      const modal = document.getElementById("addToPlaylistModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function addTrackToPlaylist(plId) {
+      const pl = appState.playlists.find((p) => p.id === plId);
+      if (pl && appState.pendingAddTrackId && !pl.trackIds.includes(appState.pendingAddTrackId)) {
+        pl.trackIds.push(appState.pendingAddTrackId);
+        localStorage.setItem("dt_playlists", JSON.stringify(appState.playlists));
+        renderSidebarPlaylists();
+      }
+      closeModal("addToPlaylistModal");
+      showStatus("Zur Playlist hinzugefügt", false);
+    }
+
+    function renderSidebarPlaylists() {
+      const box = document.getElementById("sidebarPlaylists");
+      if (!box) return;
+      box.innerHTML = appState.playlists.map((pl) => `
+        <button onclick="openPlaylist('${pl.id}')" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-hover text-xs text-neutral-300 hover:text-white truncate transition">
+          ${escapeHtml(pl.name)}
+        </button>
+      `).join("");
+    }
+
+    function updateSidebarCounters() {
+      const favEl = document.getElementById("sideFavCount");
+      const flacEl = document.getElementById("sideFlacCount");
+      const cacheEl = document.getElementById("cfgCacheCount");
+      const flacCount = appState.allTracks.filter((t) => t.isFlac).length;
+      if (favEl) favEl.textContent = `${appState.favorites.length} Titel`;
+      if (flacEl) flacEl.textContent = `${flacCount.toLocaleString("de-DE")} Titel`;
+      if (cacheEl) cacheEl.textContent = `Bibliothek: ${appState.allTracks.length.toLocaleString("de-DE")} Titel`;
+    }
+
+    // =========================================================================
+    // NAVIGATION & ANSICHTEN (HOME, SUCHE, BIBLIOTHEK, COLLECTION)
+    // =========================================================================
+    function switchView(view) {
+      appState.view = view;
+      appState.visibleLimit = PAGE_SIZE;
+
+      document.querySelectorAll(".desk-nav").forEach((el) => {
+        const active = el.id === `nav-desk-${view}`;
+        el.classList.toggle("bg-hover", active);
+        el.classList.toggle("text-white", active);
+        el.classList.toggle("text-neutral-400", !active);
+      });
+
+      document.querySelectorAll(".mob-nav").forEach((el) => {
+        const active = el.id === `nav-mob-${view}`;
+        el.classList.toggle("text-white", active);
+        el.classList.toggle("text-neutral-400", !active);
+      });
+
+      renderCurrentView();
+    }
+
+    function openCollection(type) {
+      if (type === "favorites") {
+        const tracks = appState.allTracks.filter((t) => appState.favorites.includes(t.id));
+        appState.collection = { title: "Lieblingssongs", subtitle: `${tracks.length} Titel`, tracks };
+      } else if (type === "flac") {
+        const tracks = appState.allTracks.filter((t) => t.isFlac);
+        appState.collection = { title: "FLAC Lossless", subtitle: `${tracks.length.toLocaleString("de-DE")} verlustfreie Titel`, tracks };
+      }
+      appState.view = "collection";
+      appState.visibleLimit = PAGE_SIZE;
+      renderCurrentView();
+    }
+
+    function openPlaylist(plId) {
+      const pl = appState.playlists.find((p) => p.id === plId);
+      if (!pl) return;
+      const tracks = pl.trackIds.map((id) => appState.allTracks.find((t) => t.id === id)).filter(Boolean);
+      appState.collection = { title: pl.name, subtitle: `Playlist • ${tracks.length} Titel`, tracks };
+      appState.view = "collection";
+      appState.visibleLimit = PAGE_SIZE;
+      renderCurrentView();
+    }
+
+    function openArtistOrAlbum(mode, value) {
+      const tracks = appState.allTracks.filter((t) => (mode === "artist" ? t.artist === value : t.album === value));
+      appState.collection = {
+        title: value,
+        subtitle: `${mode === "artist" ? "Künstler" : "Album"} • ${tracks.length} Titel`,
+        tracks
+      };
+      appState.view = "collection";
+      appState.visibleLimit = PAGE_SIZE;
+      renderCurrentView();
+    }
+
+    function handleSearchInput() {
+      const val = document.getElementById("searchInput").value;
+      document.getElementById("clearSearchBtn").classList.toggle("hidden", !val);
+      appState.visibleLimit = PAGE_SIZE;
+      if (appState.view !== "search") switchView("search");
+      else renderCurrentView();
+    }
+
+    function clearSearch() {
+      document.getElementById("searchInput").value = "";
+      document.getElementById("clearSearchBtn").classList.add("hidden");
+      renderCurrentView();
+    }
+
+    function setSearchFilter(filter) {
+      appState.searchFilter = filter;
+      appState.visibleLimit = PAGE_SIZE;
+      renderCurrentView();
+    }
+
+    function setLibraryTab(tab) {
+      appState.libraryTab = tab;
+      renderCurrentView();
+    }
+
+    function handleScrollPagination() {
+      const el = document.getElementById("contentScroll");
+      if (!el) return;
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 250) {
+        appState.visibleLimit += PAGE_SIZE;
+        renderCurrentView();
+      }
+    }
+
+    function renderCurrentView() {
+      const container = document.getElementById("viewContainer");
+      if (!container) return;
+
+      if (appState.allTracks.length === 0) {
+        container.innerHTML = `
+          <div class="bg-card border border-border rounded-2xl p-6 sm:p-8 text-center max-w-lg mx-auto mt-6 space-y-4">
+            <div class="w-14 h-14 rounded-full bg-accent/15 text-accent flex items-center justify-center mx-auto">
+              <svg class="w-7 h-7" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+            </div>
+            <h1 class="text-xl font-medium text-white">Willkommen bei DriveTune</h1>
+            <p class="text-xs sm:text-sm text-neutral-400 leading-relaxed">
+              Verbinde dein Google Drive Konto, um deine MP3- und FLAC-Musiksammlung direkt im Browser zu durchsuchen und mit 10s-Crossfade abzuspielen.
+            </p>
+            <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+              <button onclick="handleDriveAuth()" class="px-5 py-2.5 rounded-full bg-accent hover:bg-accentHover text-black font-medium text-xs sm:text-sm transition">
+                Mit Google Drive verbinden
+              </button>
+              <button onclick="openSettingsModal()" class="px-4 py-2.5 rounded-full bg-bg hover:bg-hover border border-border text-xs sm:text-sm text-neutral-200 transition">
+                Einstellungen
+              </button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      if (appState.view === "home") {
+        const flacTracks = appState.allTracks.filter((t) => t.isFlac);
+        const artistCounts = {};
+        for (const t of appState.allTracks) {
+          artistCounts[t.artist] = (artistCounts[t.artist] || 0) + 1;
+        }
+        const topArtists = Object.entries(artistCounts)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 8);
+
+        container.innerHTML = `
+          <div class="space-y-6">
+            <div class="flex items-center justify-between">
+              <h1 class="text-xl sm:text-2xl font-semibold text-white">Deine Musik</h1>
+              <button onclick="scanGoogleDrive()" class="px-3 py-1.5 rounded-full bg-card hover:bg-hover border border-border text-xs text-neutral-300">
+                Neu scannen
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <button onclick="openCollection('favorites')" class="bg-card hover:bg-hover border border-border/60 rounded-xl p-3.5 text-left transition">
+                <p class="text-xs text-neutral-400">Favoriten</p>
+                <p class="text-lg font-medium text-white mt-0.5">${appState.favorites.length}</p>
+              </button>
+              <button onclick="openCollection('flac')" class="bg-card hover:bg-hover border border-border/60 rounded-xl p-3.5 text-left transition">
+                <p class="text-xs text-accent">FLAC Lossless</p>
+                <p class="text-lg font-medium text-white mt-0.5">${flacTracks.length.toLocaleString("de-DE")}</p>
+              </button>
+              <div class="bg-card border border-border/60 rounded-xl p-3.5">
+                <p class="text-xs text-neutral-400">Gesamtbibliothek</p>
+                <p class="text-lg font-medium text-white mt-0.5">${appState.allTracks.length.toLocaleString("de-DE")}</p>
+              </div>
+              <button onclick="playTrackFromList(appState.allTracks, Math.floor(Math.random() * appState.allTracks.length), false)" class="bg-accent hover:bg-accentHover text-black rounded-xl p-3.5 text-left transition">
+                <p class="text-xs font-medium opacity-80">Zufallsmix</p>
+                <p class="text-base font-semibold mt-0.5">▶ Jetzt starten</p>
+              </button>
+            </div>
+
+            ${topArtists.length > 0 ? `
+              <div>
+                <h2 class="text-base font-medium text-white mb-2.5">Top-Künstler</h2>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  ${topArtists.map(([artist, count]) => `
+                    <button onclick="openArtistOrAlbum('artist', '${escapeAttr(artist)}')" class="bg-card hover:bg-hover rounded-xl p-3 text-left transition">
+                      <p class="text-sm font-medium text-white truncate">${escapeHtml(artist)}</p>
+                      <p class="text-xs text-neutral-400 mt-0.5">${count} Titel</p>
+                    </button>
+                  `).join("")}
+                </div>
+              </div>
+            ` : ""}
+
+            <div>
+              <h2 class="text-base font-medium text-white mb-2.5">Alle Titel (${appState.allTracks.length.toLocaleString("de-DE")})</h2>
+              ${renderTrackList(appState.allTracks)}
+            </div>
+          </div>
+        `;
+      } else if (appState.view === "search") {
+        const query = (document.getElementById("searchInput")?.value || "").trim().toLowerCase();
+        let filtered = appState.allTracks;
+        if (appState.searchFilter === "flac") filtered = filtered.filter((t) => t.isFlac);
+        if (appState.searchFilter === "mp3") filtered = filtered.filter((t) => !t.isFlac);
+
+        if (query) {
+          filtered = filtered.filter(
+            (t) =>
+              t.title.toLowerCase().includes(query) ||
+              t.artist.toLowerCase().includes(query) ||
+              t.album.toLowerCase().includes(query)
+          );
+        }
+
+        const chips = [
+          { id: "all", label: "Alle" },
+          { id: "flac", label: "FLAC Lossless" },
+          { id: "mp3", label: "MP3 / Standard" }
+        ];
+
+        container.innerHTML = `
+          <div class="space-y-4">
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+              ${chips.map((c) => `
+                <button onclick="setSearchFilter('${c.id}')" class="px-3 py-1.5 rounded-full text-xs font-medium transition shrink-0 ${appState.searchFilter === c.id ? "bg-accent text-black" : "bg-card text-neutral-300 hover:bg-hover"}">
+                  ${c.label}
+                </button>
+              `).join("")}
+              <span class="text-xs text-neutral-400 ml-auto shrink-0">${filtered.length.toLocaleString("de-DE")} Treffer</span>
+            </div>
+            ${renderTrackList(filtered)}
+          </div>
+        `;
+      } else if (appState.view === "library") {
+        const tabs = [
+          { id: "playlists", label: "Playlists" },
+          { id: "artists", label: "Künstler" },
+          { id: "albums", label: "Alben" }
+        ];
+
+        let bodyHtml = "";
+        if (appState.libraryTab === "playlists") {
+          bodyHtml = `
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <button onclick="openCollection('favorites')" class="bg-card hover:bg-hover rounded-xl p-4 text-left flex items-center gap-3">
+                <span class="w-10 h-10 rounded-lg bg-gradient-to-br from-indigo-600 to-emerald-400 flex items-center justify-center text-white">♥</span>
+                <div>
+                  <p class="text-sm font-medium text-white">Lieblingssongs</p>
+                  <p class="text-xs text-neutral-400">${appState.favorites.length} Titel</p>
+                </div>
+              </button>
+              <button onclick="openCollection('flac')" class="bg-card hover:bg-hover rounded-xl p-4 text-left flex items-center gap-3">
+                <span class="w-10 h-10 rounded-lg bg-bg border border-border flex items-center justify-center text-accent text-xs font-medium">FLAC</span>
+                <div>
+                  <p class="text-sm font-medium text-white">FLAC Lossless</p>
+                  <p class="text-xs text-neutral-400">${appState.allTracks.filter((t) => t.isFlac).length.toLocaleString("de-DE")} Titel</p>
+                </div>
+              </button>
+              <button onclick="openNewPlaylistModal()" class="bg-card hover:bg-hover border border-dashed border-border rounded-xl p-4 text-left flex items-center gap-3 text-neutral-300">
+                <span class="w-10 h-10 rounded-lg bg-bg flex items-center justify-center text-lg">+</span>
+                <div>
+                  <p class="text-sm font-medium text-white">Neue Playlist</p>
+                  <p class="text-xs text-neutral-400">Eigene Liste anlegen</p>
+                </div>
+              </button>
+              ${appState.playlists.map((pl) => `
+                <button onclick="openPlaylist('${pl.id}')" class="bg-card hover:bg-hover rounded-xl p-4 text-left">
+                  <p class="text-sm font-medium text-white truncate">${escapeHtml(pl.name)}</p>
+                  <p class="text-xs text-neutral-400 mt-1">${pl.trackIds.length} Titel</p>
+                </button>
+              `).join("")}
+            </div>
+          `;
+        } else if (appState.libraryTab === "artists") {
+          const map = {};
+          for (const t of appState.allTracks) map[t.artist] = (map[t.artist] || 0) + 1;
+          const entries = Object.entries(map).sort((a, b) => a[0].localeCompare(b[0], "de"));
+          bodyHtml = `
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              ${entries.slice(0, appState.visibleLimit).map(([artist, count]) => `
+                <button onclick="openArtistOrAlbum('artist', '${escapeAttr(artist)}')" class="bg-card hover:bg-hover rounded-xl p-3 text-left">
+                  <p class="text-sm font-medium text-white truncate">${escapeHtml(artist)}</p>
+                  <p class="text-xs text-neutral-400">${count} Titel</p>
+                </button>
+              `).join("")}
+            </div>
+          `;
+        } else {
+          const map = {};
+          for (const t of appState.allTracks) map[t.album] = (map[t.album] || 0) + 1;
+          const entries = Object.entries(map).sort((a, b) => a[0].localeCompare(b[0], "de"));
+          bodyHtml = `
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              ${entries.slice(0, appState.visibleLimit).map(([album, count]) => `
+                <button onclick="openArtistOrAlbum('album', '${escapeAttr(album)}')" class="bg-card hover:bg-hover rounded-xl p-3 text-left">
+                  <p class="text-sm font-medium text-white truncate">${escapeHtml(album)}</p>
+                  <p class="text-xs text-neutral-400">${count} Titel</p>
+                </button>
+              `).join("")}
+            </div>
+          `;
+        }
+
+        container.innerHTML = `
+          <div class="space-y-4">
+            <div class="flex items-center gap-2">
+              ${tabs.map((t) => `
+                <button onclick="setLibraryTab('${t.id}')" class="px-3.5 py-1.5 rounded-full text-xs font-medium transition ${appState.libraryTab === t.id ? "bg-accent text-black" : "bg-card text-neutral-300 hover:bg-hover"}">
+                  ${t.label}
+                </button>
+              `).join("")}
+            </div>
+            ${bodyHtml}
+          </div>
+        `;
+      } else if (appState.view === "collection" && appState.collection) {
+        const col = appState.collection;
+        container.innerHTML = `
+          <div class="space-y-4">
+            <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <button onclick="switchView('home')" class="text-xs text-neutral-400 hover:text-white mb-1">← Zurück</button>
+                <h1 class="text-xl font-semibold text-white truncate">${escapeHtml(col.title)}</h1>
+                <p class="text-xs text-neutral-400">${escapeHtml(col.subtitle)}</p>
+              </div>
+              ${col.tracks.length > 0 ? `
+                <button onclick="playTrackFromList(appState.collection.tracks, 0, false)" class="px-4 py-2 rounded-full bg-accent hover:bg-accentHover text-black font-medium text-xs shrink-0">
+                  ▶ Alle abspielen
+                </button>
+              ` : ""}
+            </div>
+            ${renderTrackList(col.tracks)}
+          </div>
+        `;
+      }
+    }
+
+    function renderTrackList(tracks) {
+      if (!tracks || tracks.length === 0) {
+        return `<p class="text-xs text-neutral-400 py-8 text-center">Keine Titel gefunden.</p>`;
+      }
+      window._currentRenderedList = tracks;
+      const slice = tracks.slice(0, appState.visibleLimit);
+      const currentTrack = appState.queue[appState.currentIndex];
+
+      return `
+        <div class="divide-y divide-border/40 bg-card/50 rounded-xl overflow-hidden">
+          ${slice.map((t, idx) => {
+            const isCurrent = currentTrack && currentTrack.id === t.id;
+            const fav = isFavorite(t.id);
+            return `
+              <div onclick="playTrackFromList(window._currentRenderedList, ${idx}, false)" class="flex items-center justify-between gap-3 px-3 py-2.5 hover:bg-hover cursor-pointer transition">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                  <div class="w-6 text-center text-xs shrink-0 ${isCurrent ? "text-accent font-medium" : "text-neutral-500"}">
+                    ${isCurrent && appState.isPlaying
+                      ? `<span class="inline-flex items-end gap-0.5 h-3"><span class="eq-bar"></span><span class="eq-bar"></span><span class="eq-bar"></span></span>`
+                      : idx + 1}
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <p class="text-sm truncate ${isCurrent ? "text-accent font-medium" : "text-white"}">${escapeHtml(t.title)}</p>
+                    <p class="text-xs text-neutral-400 truncate">${escapeHtml(t.artist)} • ${escapeHtml(t.album)}</p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-medium ${t.isFlac ? "bg-accent/20 text-accent" : "bg-bg text-neutral-400"}">
+                    ${t.ext.toUpperCase()}
+                  </span>
+                  <button onclick="toggleFavorite('${t.id}', event)" class="p-1.5 ${fav ? "text-accent" : "text-neutral-500 hover:text-white"}">
+                    ${fav ? "♥" : "♡"}
+                  </button>
+                  <button onclick="openAddToPlaylistModal('${t.id}', event)" class="p-1.5 text-neutral-500 hover:text-white text-xs" title="Zu Playlist">
+                    +
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+        ${tracks.length > appState.visibleLimit ? `<p class="text-center text-xs text-neutral-500 py-3">Scrolle weiter für mehr Titel (${slice.length} von ${tracks.length.toLocaleString("de-DE")})...</p>` : ""}
+      `;
+    }
+
+    // =========================================================================
+    // UI-HILFSFUNKTIONEN & MODALS
+    // =========================================================================
+    function updatePlayerBar(track) {
+      document.getElementById("playerTitle").textContent = track.title;
+      document.getElementById("playerArtist").textContent = `${track.artist} • ${track.album}`;
+      const pill = document.getElementById("playerQualityPill");
+      pill.textContent = track.isFlac ? "FLAC Lossless" : track.ext.toUpperCase();
+      pill.classList.remove("hidden");
+      updatePlayerHeart();
+    }
+
+    function updatePlayerHeart() {
+      const current = appState.queue[appState.currentIndex];
+      const icon = document.getElementById("playerHeartIcon");
+      if (!icon) return;
+      const fav = current && isFavorite(current.id);
+      icon.setAttribute("fill", fav ? "#1DB954" : "none");
+      icon.setAttribute("stroke", fav ? "#1DB954" : "currentColor");
+    }
+
+    function updatePlayPauseUI() {
+      document.getElementById("iconPlay").classList.toggle("hidden", appState.isPlaying);
+      document.getElementById("iconPause").classList.toggle("hidden", !appState.isPlaying);
+    }
+
+    function updateProgressUI(cur, dur) {
+      const pct = dur > 0 ? (cur / dur) * 100 : 0;
+      const fmtCur = formatTime(cur);
+      const fmtDur = formatTime(dur);
+
+      ["seekBar", "seekBarMob"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.value = pct;
+      });
+      ["timeCurrent", "timeCurrentMob"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = fmtCur;
+      });
+      ["timeTotal", "timeTotalMob"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = fmtDur;
+      });
+    }
+
+    function formatTime(sec) {
+      if (!sec || !isFinite(sec)) return "0:00";
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${s < 10 ? "0" : ""}${s}`;
+    }
+
+    function showStatus(text, isError) {
+      const bar = document.getElementById("statusBar");
+      const txt = document.getElementById("statusText");
+      const pulse = document.getElementById("statusPulse");
+      const btn = document.getElementById("statusSettingsBtn");
+      bar.classList.remove("hidden");
+      txt.textContent = text;
+      pulse.className = isError ? "w-2 h-2 rounded-full bg-red-500 shrink-0" : "w-2 h-2 rounded-full bg-accent animate-pulse shrink-0";
+      btn.classList.toggle("hidden", !isError);
+    }
+
+    function hideStatus() {
+      document.getElementById("statusBar").classList.add("hidden");
+    }
+
+    function openSettingsModal(errorMsg = "") {
+      document.getElementById("cfgClientId").value = appState.clientId;
+      document.getElementById("cfgScanMode").value = appState.scanMode;
+      document.getElementById("cfgFolderId").value = appState.folderId;
+      document.getElementById("cfgCrossfade").value = String(appState.crossfadeSec);
+      document.getElementById("cfgSpeaker").value = appState.speaker;
+      toggleCfgFolderInput();
+      updateSidebarCounters();
+
+      const banner = document.getElementById("settingsErrorBanner");
+      if (errorMsg) {
+        banner.textContent = errorMsg;
+        banner.classList.remove("hidden");
+      } else {
+        banner.classList.add("hidden");
+      }
+
+      const modal = document.getElementById("settingsModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function toggleCfgFolderInput() {
+      const mode = document.getElementById("cfgScanMode").value;
+      document.getElementById("cfgFolderGroup").classList.toggle("hidden", mode !== "folder");
+    }
+
+    function closeModal(id) {
+      const modal = document.getElementById(id);
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
     function saveSettings(triggerScan) {
       appState.clientId = document.getElementById("cfgClientId").value.trim() || DEFAULT_CLIENT_ID;
       appState.scanMode = document.getElementById("cfgScanMode").value;
       appState.folderId = document.getElementById("cfgFolderId").value.trim() || DEFAULT_FOLDER_ID;
-// ... existing code ... -->
+      appState.crossfadeSec = Number(document.getElementById("cfgCrossfade").value);
+      appState.speaker = document.getElementById("cfgSpeaker").value;
+
+      localStorage.setItem("dt_client_id", appState.clientId);
+      localStorage.setItem("dt_scan_mode", appState.scanMode);
+      localStorage.setItem("dt_folder_id", appState.folderId);
+      localStorage.setItem("dt_crossfade", String(appState.crossfadeSec));
+      localStorage.setItem("dt_speaker", appState.speaker);
+
+      updateCrossfadeUI();
+      renderSpeakerOptions();
+      initGoogleIdentity();
+      closeModal("settingsModal");
+
+      if (triggerScan) {
+        scanGoogleDrive();
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function escapeAttr(str) {
+      return String(str || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    }
+  </script>
+</body>
+</html>
