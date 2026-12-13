@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DriveTune</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            bg: '#121212',
+            rail: '#000000',
+            card: '#181818',
+            hover: '#282828',
+            border: '#262626',
+            accent: '#1DB954',
+            accentHover: '#1ED760'
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #333333; border-radius: 9999px; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 4px;
+      border-radius: 9999px;
+      background: #3a3a3a;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      margin-top: -4px;
+      background-color: #ffffff;
+      height: 12px;
+      width: 12px;
+      border-radius: 50%;
+      transition: transform 0.12s ease, background-color 0.12s ease;
+    }
+    input[type="range"]:hover::-webkit-slider-thumb {
+      transform: scale(1.25);
+      background-color: #1DB954;
+    }
+
+    @keyframes eqWave {
+      0%, 100% { height: 3px; }
+      50% { height: 13px; }
+    }
+    .eq-bar {
+      width: 2.5px;
+      background-color: #1DB954;
+      border-radius: 2px;
+      animation: eqWave 0.75s infinite ease-in-out;
+    }
+    .eq-bar:nth-child(2) { animation-delay: 0.2s; }
+    .eq-bar:nth-child(3) { animation-delay: 0.4s; }
+  </style>
+</head>
+<body class="bg-bg text-neutral-100 font-sans font-normal antialiased h-screen flex flex-col overflow-hidden select-none">
+
+  <!-- HAUPTBEREICH: DESKTOP SIDEBAR + CONTENT -->
+  <div class="flex-1 flex min-h-0 overflow-hidden">
+
+    <!-- DESKTOP LINKS-NAVIGATION (SPOTIFY SIDEBAR) -->
+    <aside class="hidden md:flex w-60 bg-rail p-2 flex-col gap-2 shrink-0">
+      <!-- Hauptnavigation -->
+      <div class="bg-bg rounded-xl p-3 space-y-1">
+        <div class="flex items-center gap-2.5 px-2 pb-2.5">
+          <div class="w-7 h-7 rounded-full bg-accent text-black flex items-center justify-center">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+          </div>
+          <span class="text-base font-medium tracking-tight text-white">DriveTune</span>
+        </div>
+
+        <button onclick="switchView('home')" id="nav-desk-home" class="desk-nav w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-white bg-hover transition">
+          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3l9-8z"/></svg>
+          <span>Startseite</span>
+        </button>
+
+        <button onclick="switchView('search')" id="nav-desk-search" class="desk-nav w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-normal text-neutral-400 hover:text-white transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
+          <span>Suche</span>
+        </button>
+
+        <button onclick="switchView('library')" id="nav-desk-library" class="desk-nav w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-normal text-neutral-400 hover:text-white transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+          <span>Bibliothek</span>
+        </button>
+      </div>
+
+      <!-- Bibliothek & Playlists -->
+      <div class="bg-bg rounded-xl p-3 flex-1 flex flex-col min-h-0">
+        <div class="flex items-center justify-between px-2 pb-2">
+          <span class="text-xs font-medium text-neutral-400">Bibliothek</span>
+          <button onclick="openNewPlaylistModal()" title="Neue Playlist" class="p-1 rounded-full text-neutral-400 hover:text-white hover:bg-hover transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          </button>
+        </div>
+
+        <div class="space-y-0.5 text-xs mb-2">
+          <button onclick="openCollection('favorites')" class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-hover text-left transition">
+            <span class="w-7 h-7 rounded bg-gradient-to-br from-indigo-600 to-emerald-400 flex items-center justify-center text-white text-xs shrink-0">♥</span>
+            <div class="min-w-0 flex-1">
+              <p class="text-neutral-100 truncate">Lieblingssongs</p>
+              <p id="sideFavCount" class="text-[11px] text-neutral-400">0 Titel</p>
+            </div>
+          </button>
+          <button onclick="openCollection('flac')" class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-hover text-left transition">
+            <span class="w-7 h-7 rounded bg-card border border-border flex items-center justify-center text-accent text-[10px] font-medium shrink-0">FLAC</span>
+            <div class="min-w-0 flex-1">
+              <p class="text-neutral-100 truncate">FLAC Lossless</p>
+              <p id="sideFlacCount" class="text-[11px] text-neutral-400">0 Titel</p>
+            </div>
+          </button>
+        </div>
+
+        <div class="border-t border-border/70 pt-2 flex-1 overflow-y-auto space-y-0.5" id="sidebarPlaylists"></div>
+      </div>
+    </aside>
+
+    <!-- RECHTER HAUPTBEREICH -->
+    <div class="flex-1 flex flex-col min-w-0 bg-bg md:my-2 md:mr-2 md:rounded-xl overflow-hidden">
+
+      <!-- TOP-HEADER -->
+      <header class="bg-bg/90 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-3 border-b border-border/60 z-20">
+        <!-- Mobile Marken-Logo -->
+        <div class="flex md:hidden items-center gap-2 shrink-0">
+          <div class="w-7 h-7 rounded-full bg-accent text-black flex items-center justify-center">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+          </div>
+          <span class="text-base font-medium text-white">DriveTune</span>
+        </div>
+
+        <!-- Runde Spotify-Suchleiste -->
+        <div class="relative flex-1 max-w-md">
+          <svg class="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/>
+          </svg>
+          <input
+            type="text"
+            id="searchInput"
+            onfocus="if(appState.view !== 'search') switchView('search')"
+            oninput="handleSearchInput()"
+            placeholder="Was möchtest du hören?"
+            class="w-full pl-10 pr-8 py-2 rounded-full bg-card hover:bg-hover focus:bg-hover border border-transparent focus:border-neutral-600 text-sm font-normal text-white placeholder-neutral-400 focus:outline-none transition"
+          />
+          <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white text-xs">✕</button>
+        </div>
+
+        <!-- Rechts: Google Drive Status & Zahnrad -->
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="driveAuthBtn" onclick="handleDriveAuth()" class="px-3.5 py-1.5 rounded-full bg-card hover:bg-hover border border-border text-xs font-medium text-white flex items-center gap-2 transition">
+            <span id="driveStatusDot" class="w-2 h-2 rounded-full bg-neutral-500"></span>
+            <span id="driveAuthLabel">Mit Google Drive verbinden</span>
+          </button>
+
+          <button onclick="openSettingsModal()" title="Einstellungen" class="p-2 rounded-full bg-card hover:bg-hover text-neutral-300 hover:text-white transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- KOMPAKTER SCAN-/STATUS-BALKEN (NUR WENN AKTIV ODER FEHLER) -->
+      <div id="statusBar" class="hidden bg-card/95 border-b border-border px-4 py-1.5 text-xs flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="statusPulse" class="w-2 h-2 rounded-full bg-accent animate-pulse shrink-0"></span>
+          <span id="statusText" class="text-neutral-300 truncate"></span>
+        </div>
+        <button id="statusSettingsBtn" onclick="openSettingsModal()" class="hidden text-accent hover:underline shrink-0">Prüfen</button>
+      </div>
+
+      <!-- SCROLLBARER INHALTSBEREICH -->
+      <main id="contentScroll" onscroll="handleScrollPagination()" class="flex-1 overflow-y-auto px-4 py-4 pb-8">
+        <div id="viewContainer" class="max-w-6xl mx-auto"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- MOBILE UNTERE NAVIGATION (SPOTIFY TAB BAR) -->
+  <nav class="md:hidden bg-rail border-t border-border px-2 py-1.5 flex items-center justify-around z-20">
+    <button onclick="switchView('home')" id="nav-mob-home" class="mob-nav flex flex-col items-center gap-0.5 px-3 py-1 text-white">
+      <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3l9-8z"/></svg>
+      <span class="text-[10px]">Startseite</span>
+    </button>
+    <button onclick="switchView('search')" id="nav-mob-search" class="mob-nav flex flex-col items-center gap-0.5 px-3 py-1 text-neutral-400">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
+      <span class="text-[10px]">Suche</span>
+    </button>
+    <button onclick="switchView('library')" id="nav-mob-library" class="mob-nav flex flex-col items-center gap-0.5 px-3 py-1 text-neutral-400">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+      <span class="text-[10px]">Bibliothek</span>
+    </button>
+  </nav>
+
+  <!-- ECHTE SPOTIFY-PLAYER-LEISTE UNTEN -->
+  <footer class="bg-card border-t border-border px-3 sm:px-4 py-2.5 z-30">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-3">
+
+      <!-- LINKS: COVER, TITEL, KÜNSTLER, HERZ -->
+      <div class="flex items-center gap-3 min-w-0 w-1/2 sm:w-1/3">
+        <div id="playerArt" class="w-11 h-11 rounded-md bg-hover flex items-center justify-center shrink-0 overflow-hidden">
+          <svg class="w-5 h-5 text-neutral-400" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-1.5">
+            <p id="playerTitle" class="text-sm font-normal text-white truncate">DriveTune</p>
+            <span id="playerQualityPill" class="hidden px-1.5 py-0.5 rounded text-[10px] font-medium bg-accent/20 text-accent shrink-0">FLAC</span>
+          </div>
+          <p id="playerArtist" class="text-xs font-normal text-neutral-400 truncate">Bereit zur Wiedergabe</p>
+        </div>
+        <button onclick="toggleCurrentFavorite()" id="playerHeartBtn" aria-label="Favorit" class="p-1.5 text-neutral-400 hover:text-white transition shrink-0">
+          <svg id="playerHeartIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- MITTE: STEUERUNG & FORTSCHRITTSBALKEN -->
+      <div class="flex flex-col items-center gap-1 flex-1 max-w-lg">
+        <div class="flex items-center gap-3 sm:gap-4">
+          <button onclick="toggleShuffle()" id="btnShuffle" aria-label="Shuffle" class="hidden sm:block p-1 text-neutral-400 hover:text-white transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+          </button>
+          <button onclick="prevTrack()" aria-label="Zurück" class="p-1 text-neutral-300 hover:text-white transition">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+          </button>
+          <button onclick="togglePlay()" id="btnPlayPause" aria-label="Play oder Pause" class="w-9 h-9 rounded-full bg-white hover:scale-105 text-black flex items-center justify-center transition">
+            <svg id="iconPlay" class="w-4 h-4 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            <svg id="iconPause" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+          </button>
+          <button onclick="nextTrack(false)" aria-label="Weiter" class="p-1 text-neutral-300 hover:text-white transition">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+          </button>
+          <button onclick="cycleRepeat()" id="btnRepeat" aria-label="Repeat" class="hidden sm:block p-1 text-neutral-400 hover:text-white transition relative">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 1l4 4-4 4M3 11V9a4 4 0 014-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 01-4 4H3"/></svg>
+            <span id="repeatOneDot" class="hidden absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-accent"></span>
+          </button>
+        </div>
+
+        <div class="hidden sm:flex items-center gap-2 w-full text-[11px] text-neutral-400">
+          <span id="timeCurrent" class="w-9 text-right tabular-nums">0:00</span>
+          <input type="range" id="seekBar" min="0" max="100" step="0.1" value="0" oninput="seekAudio(this.value)" class="flex-1" />
+          <span id="timeTotal" class="w-9 tabular-nums">0:00</span>
+        </div>
+      </div>
+
+      <!-- RECHTS: DJ-CROSSFADE, CONNECT (SONOS), LAUTSTÄRKE -->
+      <div class="hidden md:flex items-center justify-end gap-3 w-1/3">
+        <!-- DJ Crossfade Schalter -->
+        <button onclick="cycleCrossfade()" id="djCrossfadeBtn" title="DJ-Crossfade umschalten" class="px-2 py-1 rounded-full bg-bg border border-border text-[11px] text-neutral-300 hover:text-white flex items-center gap-1 transition">
+          <span class="text-accent">DJ</span>
+          <span id="djCrossfadeLabel">10s</span>
+        </button>
+
+        <!-- Connect / Sonos Geräteauswahl -->
+        <div class="relative">
+          <button onclick="toggleConnectMenu()" id="connectBtn" title="Gerät auswählen" class="p-1.5 rounded-full text-neutral-300 hover:text-white transition flex items-center gap-1">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+            </svg>
+          </button>
+          <div id="connectPopup" class="hidden absolute bottom-11 right-0 w-56 bg-card border border-border rounded-xl p-2 shadow-2xl z-50">
+            <p class="px-2.5 py-1.5 text-xs font-medium text-white border-b border-border/70">Mit Gerät verbinden</p>
+            <div id="speakerOptionsList" class="py-1 space-y-0.5 text-xs"></div>
+          </div>
+        </div>
+
+        <!-- Lautstärke -->
+        <div class="flex items-center gap-1.5 w-24">
+          <button onclick="toggleMute()" class="text-neutral-400 hover:text-white">
+            <svg id="volIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M11 5L6 9H2v6h4l5 4V5z"/></svg>
+          </button>
+          <input type="range" id="volumeBar" min="0" max="1" step="0.02" value="1" oninput="setVolume(this.value)" class="w-full" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile Mini-Fortschrittsbalken -->
+    <div class="flex sm:hidden items-center gap-2 mt-1.5 text-[10px] text-neutral-400">
+      <span id="timeCurrentMob" class="w-7 text-right tabular-nums">0:00</span>
+      <input type="range" id="seekBarMob" min="0" max="100" step="0.1" value="0" oninput="seekAudio(this.value)" class="flex-1" />
+      <span id="timeTotalMob" class="w-7 tabular-nums">0:00</span>
+    </div>
+  </footer>
+
+  <!-- EINSTELLUNGS-MODAL (CLIENT-ID, ORDNER, SCAN, CACHE) -->
+  <div id="settingsModal" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
+    <div class="bg-card border border-border rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-border pb-3">
+        <h2 class="text-base font-medium text-white">Einstellungen</h2>
+        <button onclick="closeModal('settingsModal')" class="text-neutral-400 hover:text-white p-1">✕</button>
+      </div>
+
+      <div id="settingsErrorBanner" class="hidden px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/30 text-xs text-red-200"></div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block text-neutral-400 mb-1">Google Cloud OAuth Client-ID</label>
+          <input type="text" id="cfgClientId" placeholder="123456789-abc.apps.googleusercontent.com" class="w-full px-3 py-2 rounded-xl bg-bg border border-border text-white focus:outline-none focus:border-accent" />
+        </div>
+
+        <div>
+          <label class="block text-neutral-400 mb-1">Suchbereich in Google Drive</label>
+          <select id="cfgScanMode" onchange="toggleCfgFolderInput()" class="w-full px-3 py-2 rounded-xl bg-bg border border-border text-white focus:outline-none focus:border-accent">
+            <option value="folder">Bestimmter Musik-Ordner</option>
+            <option value="global">Gesamtes Google Drive durchsuchen</option>
+          </select>
+        </div>
+
+        <div id="cfgFolderGroup">
+          <label class="block text-neutral-400 mb-1">Ordner-ID</label>
+          <input type="text" id="cfgFolderId" value="17m-jClN7dQ4MR9XAe6J-FnxDucKJHKgl" class="w-full px-3 py-2 rounded-xl bg-bg border border-border text-white font-mono focus:outline-none focus:border-accent" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-neutral-400 mb-1">DJ-Crossfade</label>
+            <select id="cfgCrossfade" class="w-full px-3 py-2 rounded-xl bg-bg border border-border text-white focus:outline-none focus:border-accent">
+              <option value="0">Aus (0s)</option>
+              <option value="5">5 Sekunden</option>
+              <option value="10" selected>10 Sekunden</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-neutral-400 mb-1">Wiedergabegerät</label>
+            <select id="cfgSpeaker" class="w-full px-3 py-2 rounded-xl bg-bg border border-border text-white focus:outline-none focus:border-accent">
+              <option value="Dieser Browser">Dieser Browser</option>
+              <option value="Sonos Wohnzimmer">Sonos Wohnzimmer</option>
+              <option value="Sonos Küche">Sonos Küche</option>
+              <option value="Sonos Schlafzimmer">Sonos Schlafzimmer</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="pt-2 border-t border-border flex items-center justify-between">
+          <span id="cfgCacheCount" class="text-neutral-400">Bibliothek: 0 Titel</span>
+          <div class="flex items-center gap-3">
+            <button onclick="clearLibraryCache()" class="text-neutral-400 hover:text-red-400">Cache leeren</button>
+            <button onclick="saveSettings(true)" class="text-accent hover:underline font-medium">Jetzt neu scannen</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-border">
+        <button onclick="closeModal('settingsModal')" class="px-3.5 py-2 rounded-full bg-bg text-xs text-neutral-300 hover:bg-hover">Abbrechen</button>
+        <button onclick="saveSettings(false)" class="px-4 py-2 rounded-full bg-accent hover:bg-accentHover text-black font-medium text-xs">Speichern</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- NEUE PLAYLIST MODAL -->
+  <div id="newPlaylistModal" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
+    <div class="bg-card border border-border rounded-2xl max-w-xs w-full p-4 space-y-3">
+      <h3 class="text-sm font-medium text-white">Neue Playlist erstellen</h3>
+      <input type="text" id="newPlaylistName" placeholder="Name der Playlist" class="w-full px-3 py-2 rounded-xl bg-bg border border-border text-xs text-white focus:outline-none focus:border-accent" />
+      <div class="flex justify-end gap-2">
+        <button onclick="closeModal('newPlaylistModal')" class="px-3 py-1.5 rounded-full bg-bg text-xs text-neutral-300">Abbrechen</button>
+        <button onclick="createPlaylist()" class="px-4 py-1.5 rounded-full bg-accent text-black font-medium text-xs">Erstellen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TRACK ZU PLAYLIST HINZUFÜGEN MODAL -->
+  <div id="addToPlaylistModal" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
+    <div class="bg-card border border-border rounded-2xl max-w-xs w-full p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-medium text-white">Zu Playlist hinzufügen</h3>
+        <button onclick="closeModal('addToPlaylistModal')" class="text-neutral-400 hover:text-white text-xs">✕</button>
+      </div>
+      <p id="addTrackTitlePreview" class="text-xs text-accent truncate"></p>
+      <div id="addPlaylistChoices" class="space-y-1 max-h-48 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // APP-ZUSTAND & KONSTANTEN
+    // =========================================================================
+    const DEFAULT_CLIENT_ID = "1019644579053-0guflq0t2495e9nkrg621iik4mvb4q2k.apps.googleusercontent.com";
+    const DEFAULT_FOLDER_ID = "17m-jClN7dQ4MR9XAe6J-FnxDucKJHKgl";
+    const DRIVE_PARAMS = "supportsAllDrives=true&includeItemsFromAllDrives=true";
+// ... existing code ... -->
+      libraryTab: "playlists", // 'playlists' | 'artists' | 'albums' | 'folders'
+      searchFilter: "all", // 'all' | 'flac' | 'mp3' | 'folders'
+      clientId: localStorage.getItem("dt_client_id") || DEFAULT_CLIENT_ID,
+      folderId: localStorage.getItem("dt_folder_id") || DEFAULT_FOLDER_ID,
+      scanMode: localStorage.getItem("dt_scan_mode") || "global",
+      crossfadeSec: Number(localStorage.getItem("dt_crossfade") ?? 10),
+// ... existing code ... -->
+        if (appState.scanMode === "global") {
+          let pageToken = null;
+          let page = 0;
+          do {
+            page++;
+            showStatus(`Durchsuche Google Drive (Seite ${page}) • ${found.length.toLocaleString("de-DE")} Titel...`, false);
+            const q = encodeURIComponent("(mimeType contains 'audio/' or name contains '.flac' or name contains '.mp3' or name contains '.wav' or name contains '.m4a' or name contains '.ogg') and trashed = false");
+            const fields = encodeURIComponent("nextPageToken, files(id, name, mimeType, size, parents)");
+            const url = `https://www.googleapis.com/drive/v3/files?q=${q}&fields=${fields}&pageSize=1000&${DRIVE_PARAMS}${pageToken ? `&pageToken=${pageToken}` : ""}`;
+
+            const data = await fetchDriveApi(url);
+            if (data.files) {
+              for (const f of data.files) {
+                const track = mapDriveFileToTrack(f, "Musik");
+                if (track) found.push(track);
+              }
+            }
+            pageToken = data.nextPageToken;
+          } while (pageToken);
+
+          // Falls über globale Suche nichts direkt gefunden wurde (z. B. reine Verknüpfung auf Computer-Ordner),
+          // automatisch alle Ordner-Verknüpfungen in "Meine Ablage" auflösen und rekursiv scannen
+          if (found.length === 0) {
+            const shortcutsUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent("mimeType = 'application/vnd.google-apps.shortcut' and trashed = false")}&fields=${encodeURIComponent("files(id, name, shortcutDetails)")}&${DRIVE_PARAMS}`;
+            const shortcutData = await fetchDriveApi(shortcutsUrl);
+            const folderShortcuts = (shortcutData.files || []).filter(s => s.shortcutDetails?.targetMimeType === "application/vnd.google-apps.folder" && s.shortcutDetails?.targetId);
+            for (const sc of folderShortcuts) {
+              await scanFolderRecursive(sc.shortcutDetails.targetId, sc.name || "Musik", found, visited);
+            }
+          }
+        } else {
+          let targetFolderId = appState.folderId.trim() || DEFAULT_FOLDER_ID;
+          const rootInfo = await fetchDriveApi(
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(targetFolderId)}?fields=id,name,mimeType,shortcutDetails&${DRIVE_PARAMS}`
+          );
+          if (rootInfo.mimeType === "application/vnd.google-apps.shortcut" && rootInfo.shortcutDetails?.targetId) {
+            targetFolderId = rootInfo.shortcutDetails.targetId;
+          }
+          await scanFolderRecursive(targetFolderId, rootInfo.name || "Musik", found, visited);
+        }
+
+        found.sort((a, b) => a.title.localeCompare(b.title, "de"));
+// ... existing code ... -->
+    async function scanFolderRecursive(rootId, rootName, found, visited) {
+      const queue = [{ id: rootId, path: rootName }];
+
+      while (queue.length > 0) {
+        const current = queue.shift();
+        if (visited.has(current.id)) continue;
+        visited.add(current.id);
+
+        const shortName = current.path.split(" / ").pop();
+        showStatus(`Lese Ordner: ${shortName} • ${found.length.toLocaleString("de-DE")} Titel...`, false);
+
+        let pageToken = null;
+        do {
+          const q = encodeURIComponent(`'${current.id}' in parents and trashed = false`);
+          const fields = encodeURIComponent("nextPageToken, files(id, name, mimeType, size, shortcutDetails)");
+          const url = `https://www.googleapis.com/drive/v3/files?q=${q}&fields=${fields}&pageSize=1000&${DRIVE_PARAMS}${pageToken ? `&pageToken=${pageToken}` : ""}`;
+
+          const data = await fetchDriveApi(url);
+          if (data.files) {
+            for (const file of data.files) {
+              if (file.mimeType === "application/vnd.google-apps.shortcut" && file.shortcutDetails?.targetId) {
+                const tMime = file.shortcutDetails.targetMimeType || "";
+                if (tMime === "application/vnd.google-apps.folder") {
+                  queue.push({ id: file.shortcutDetails.targetId, path: `${current.path} / ${file.name}` });
+                } else {
+                  const track = mapDriveFileToTrack({
+                    id: file.shortcutDetails.targetId,
+                    name: file.name,
+                    mimeType: tMime,
+                    size: file.size
+                  }, current.path);
+                  if (track) found.push(track);
+                }
+              } else if (file.mimeType === "application/vnd.google-apps.folder") {
+                queue.push({ id: file.id, path: `${current.path} / ${file.name}` });
+              } else {
+                const track = mapDriveFileToTrack(file, current.path);
+                if (track) found.push(track);
+              }
+            }
+          }
+          pageToken = data.nextPageToken;
+        } while (pageToken);
+
+        if (visited.size % 6 === 0 && found.length > 0) {
+          appState.allTracks = [...found];
+          updateSidebarCounters();
+          renderCurrentView();
+        }
+      }
+    }
+
+    async function fetchDriveApi(url) {
+// ... existing code ... -->
+    function saveSettings(triggerScan) {
+      appState.clientId = document.getElementById("cfgClientId").value.trim() || DEFAULT_CLIENT_ID;
+      appState.scanMode = document.getElementById("cfgScanMode").value;
+      appState.folderId = document.getElementById("cfgFolderId").value.trim() || DEFAULT_FOLDER_ID;
+// ... existing code ... -->
