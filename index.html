@@ -568,6 +568,7 @@
     const coverCache = new Map();
     const artistPhotoCache = new Map();
     const folderNameCache = new Map();
+    const folderCoverFileCache = new Map();
     const deckA = new Audio();
     const deckB = new Audio();
     deckA.crossOrigin = "anonymous";
@@ -585,32 +586,66 @@
     let fadeInterval = null;
 
     // =========================================================================
-    // KÜNSTLERNAMEN-BEREINIGUNG (SCHNEIDET ALBUM-ZUSÄTZE & UNTERSTRICHE AB)
+    // KÜNSTLER- & ALBUMNAMEN-BEREINIGUNG (FÜR SUCHE & COVER-TREFFER)
     // =========================================================================
     function extractCleanArtistName(rawName) {
       let clean = String(rawName || "").trim();
       if (!clean) return "";
 
-      // Führende Jahreszahlen oder Tracknummern entfernen
       clean = clean.replace(/^[\(\[]?\d{2,4}[\)\]]?[\s._-]+/, "").trim();
 
-      // Alles nach " - " oder "-" (wenn dahinter Albumtitel mit Unterstrich/Großbuchstaben folgt) abschneiden
       if (clean.includes(" - ")) {
         clean = clean.split(" - ")[0].trim();
       } else if (/^([^-_]+)-([A-Z0-9_].+)$/.test(clean)) {
         clean = clean.split("-")[0].trim();
       }
 
-      // Unterstriche durch Leerzeichen ersetzen
       clean = clean.replace(/_/g, " ").replace(/\s+/g, " ").trim();
 
-      // Typische Release- und Remix-Zusätze am Ende entfernen
       clean = clean
         .replace(/\s+\(?(25th|30th|40th|50th|Anniversary|Remaster(ed)?|Deluxe|Edition|Re-?Mixes?|Greatest Hits|Best Of|Live|Collection|Anthology).*$/i, "")
         .replace(/\s+by\s+.+$/i, "")
         .trim();
 
       return clean;
+    }
+
+    function extractCleanAlbumSearchTerm(artist, rawAlbum) {
+      const cleanArtist = extractCleanArtistName(artist) || String(artist || "").trim();
+      let cleanAlbum = String(rawAlbum || "")
+        .replace(/_/g, " ")
+        .replace(/^\[\d{4}\]\s*/, "")
+        .replace(/^\(\d{4}\)\s*/, "")
+        .replace(/^\d{4}\s*-\s*/, "")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      if (cleanArtist) {
+        const lowerA = cleanArtist.toLowerCase();
+        const lowerAlb = cleanAlbum.toLowerCase();
+        if (lowerAlb.startsWith(lowerA + " -")) {
+          cleanAlbum = cleanAlbum.slice(cleanArtist.length + 2).trim();
+        } else if (lowerAlb.startsWith(lowerA + "-")) {
+          cleanAlbum = cleanAlbum.slice(cleanArtist.length + 1).trim();
+        } else if (lowerAlb.startsWith(lowerA + " ")) {
+          cleanAlbum = cleanAlbum.slice(cleanArtist.length + 1).trim();
+        }
+      }
+
+      cleanAlbum = cleanAlbum
+        .replace(/^[-–—.:]+\s*/, "")
+        .replace(/[-–—.:]+$/, "")
+        .replace(/\(\s*\d{2,4}(th|st|nd|rd)?\s*Anniversary.*?\)/gi, "")
+        .replace(/\b\d{2,4}(th|st|nd|rd)?\s*Anniversary.*$/gi, "")
+        .replace(/\(Remaster(ed)?.*?\)/gi, "")
+        .replace(/\(Deluxe.*?\)/gi, "")
+        .replace(/\(\d{4}\)/g, "")
+        .replace(/\[\d{4}\]/g, "")
+        .replace(/\b(CD\s*\d+|Disc\s*\d+|FLAC|MP3|320kbps|WEB|VINYL)\b/gi, "")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      return { cleanArtist, cleanAlbum };
     }
 
     function looksLikeAlbumFolder(folderName) {
@@ -720,6 +755,7 @@
       coverCache.clear();
       artistPhotoCache.clear();
       folderNameCache.clear();
+      folderCoverFileCache.clear();
       appState.allTracks = [];
       appState.rootFolders = [];
       appState.folderStack = [];
@@ -998,6 +1034,10 @@
         pageToken = data.nextPageToken;
       } while (pageToken);
 
+      if (folderCoverId) {
+        folderCoverFileCache.set(folderId, folderCoverId);
+      }
+
       folders.sort((a, b) => a.name.localeCompare(b.name, "de"));
       tracks.sort((a, b) => a.name.localeCompare(b.name, "de"));
       for (const t of tracks) {
@@ -1109,7 +1149,7 @@
                     id: f.id,
                     title: f.name,
                     artist: artistName,
-                    coverFileId: null,
+                    coverFileId: folderCoverFileCache.get(f.id) || null,
                     tracks: []
                   });
                 }
@@ -1127,7 +1167,7 @@
               id: sub.id,
               title: sub.name,
               artist: artistName,
-              coverFileId: null,
+              coverFileId: folderCoverFileCache.get(sub.id) || null,
               tracks: []
             });
           }
@@ -1158,7 +1198,7 @@
                   id: t.parentId,
                   title: albTitle,
                   artist: artistName,
-                  coverFileId: t.coverFileId || null,
+                  coverFileId: t.coverFileId || folderCoverFileCache.get(t.parentId) || null,
                   tracks: []
                 });
               }
@@ -1234,7 +1274,6 @@
           return { id: f.id, name: f.name, parents: f.parents || [] };
         });
 
-        // Deduplizierte, bereinigte Künstlerliste aufbauen (keine Album-Ordnernamen als Künstler!)
         const artistMap = new Map();
 
         const registerArtistCandidate = (rawName, folderId = null, preferFolder = false) => {
@@ -1451,11 +1490,11 @@
     }
 
     // =========================================================================
-    // KÜNSTLERFOTOS (DEEZER JSONP API + DRIVE-ORDNER + ITUNES FALLBACK)
+    // KÜNSTLERFOTOS & ALBUM-COVER (DEEZER JSONP + GOOGLE DRIVE + ITUNES)
     // =========================================================================
     function fetchDeezerArtistJsonp(artistName) {
       return new Promise((resolve) => {
-        const cbName = "dz_cb_" + Math.random().toString(36).slice(2);
+        const cbName = "dz_art_" + Math.random().toString(36).slice(2);
         const script = document.createElement("script");
         const timeout = setTimeout(() => {
           cleanup();
@@ -1493,14 +1532,54 @@
       });
     }
 
-    async function findDriveArtistPhoto(folderId) {
+    function fetchDeezerAlbumJsonp(query) {
+      return new Promise((resolve) => {
+        const cbName = "dz_alb_" + Math.random().toString(36).slice(2);
+        const script = document.createElement("script");
+        const timeout = setTimeout(() => {
+          cleanup();
+          resolve(null);
+        }, 4500);
+
+        function cleanup() {
+          clearTimeout(timeout);
+          delete window[cbName];
+          if (script.parentNode) script.parentNode.removeChild(script);
+        }
+
+        window[cbName] = (resp) => {
+          cleanup();
+          try {
+            if (resp && Array.isArray(resp.data) && resp.data.length > 0) {
+              const alb = resp.data[0];
+              const cover = alb.cover_big || alb.cover_medium || alb.cover || null;
+              if (cover) {
+                resolve(cover);
+                return;
+              }
+            }
+          } catch {}
+          resolve(null);
+        };
+
+        script.src = `https://api.deezer.com/search/album?q=${encodeURIComponent(query)}&limit=3&output=jsonp&callback=${cbName}`;
+        script.onerror = () => {
+          cleanup();
+          resolve(null);
+        };
+        document.body.appendChild(script);
+      });
+    }
+
+    async function findDriveImageInFolder(folderId, preferArtist = false) {
       if (!folderId || !hasValidToken()) return null;
       try {
         const q = encodeURIComponent(`'${folderId}' in parents and trashed = false and (mimeType contains 'image/' or name contains '.jpg' or name contains '.jpeg' or name contains '.png' or name contains '.webp')`);
-        const url = `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=10&${DRIVE_PARAMS}`;
+        const url = `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=12&${DRIVE_PARAMS}`;
         const data = await fetchDriveApi(url);
         if (data.files && data.files.length > 0) {
-          const preferred = data.files.find((f) => /artist|band|photo|portrait|cover|folder/i.test(f.name)) || data.files[0];
+          const regex = preferArtist ? /artist|band|photo|portrait|cover|folder/i : /cover|folder|front|album/i;
+          const preferred = data.files.find((f) => regex.test(f.name)) || data.files[0];
           const res = await fetch(
             `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(preferred.id)}?alt=media&${DRIVE_PARAMS}`,
             { headers: { Authorization: `Bearer ${appState.accessToken}` } }
@@ -1523,37 +1602,34 @@
         return artistPhotoCache.get(cacheKey);
       }
 
-      // 1. Zuerst prüfen, ob im Künstler-Ordner auf Google Drive ein Bild liegt
       if (folderId) {
-        const driveImg = await findDriveArtistPhoto(folderId);
+        const driveImg = await findDriveImageInFolder(folderId, true);
         if (driveImg) {
           artistPhotoCache.set(cacheKey, driveImg);
           return driveImg;
         }
       }
 
-      // 2. Echtes Künstlerfoto über Deezer abrufen
       const deezerImg = await fetchDeezerArtistJsonp(cleanName);
       if (deezerImg) {
         artistPhotoCache.set(cacheKey, deezerImg);
         return deezerImg;
       }
 
-      // 3. Fallback: Top-Albumcover von iTunes als Künstlerbild
-      const fallbackAlbumImg = await resolveAlbumCoverByQuery(cleanName, cleanName, null);
+      const fallbackAlbumImg = await resolveAlbumCoverByQuery(cleanName, cleanName, null, null);
       artistPhotoCache.set(cacheKey, fallbackAlbumImg);
       return fallbackAlbumImg;
     }
 
-    // =========================================================================
-    // ALBUM-COVER LADEN (BEREINIGT DOPPELTE KÜNSTLER-NAMEN & UNTERSTRICHE)
-    // =========================================================================
-    async function resolveAlbumCoverByQuery(artist, albumName, coverFileId = null) {
-      const cacheKey = coverFileId || `card|${artist}|${albumName}`;
+    async function resolveAlbumCoverByQuery(artist, albumName, coverFileId = null, albumFolderId = null) {
+      const { cleanArtist, cleanAlbum } = extractCleanAlbumSearchTerm(artist, albumName);
+      const cacheKey = coverFileId || albumFolderId || `card|${cleanArtist.toLowerCase()}|${cleanAlbum.toLowerCase()}`;
+
       if (coverCache.has(cacheKey)) {
         return coverCache.get(cacheKey);
       }
 
+      // 1. Direkt vorhandene Bilddatei im Drive-Ordner laden
       if (coverFileId && hasValidToken()) {
         try {
           const res = await fetch(
@@ -1569,28 +1645,34 @@
         } catch {}
       }
 
-      try {
-        const cleanArtist = extractCleanArtistName(artist) || artist;
-        let cleanAlbum = String(albumName || "")
-          .replace(/_/g, " ")
-          .replace(/^\[\d{4}\]\s*/, "")
-          .replace(/^\(\d{4}\)\s*/, "")
-          .replace(/^\d{4}\s*-\s*/, "")
-          .replace(/\(\d{4}\)/, "")
-          .replace(/\s+/g, " ")
-          .trim();
-
-        if (cleanArtist && cleanAlbum.toLowerCase().startsWith(cleanArtist.toLowerCase() + " - ")) {
-          cleanAlbum = cleanAlbum.slice(cleanArtist.length + 3).trim();
-        } else if (cleanArtist && cleanAlbum.toLowerCase().startsWith(cleanArtist.toLowerCase() + "-")) {
-          cleanAlbum = cleanAlbum.slice(cleanArtist.length + 1).trim();
+      // 2. Falls Album-Ordner-ID bekannt ist, nach cover.jpg / folder.jpg im Ordner suchen
+      if (albumFolderId && hasValidToken()) {
+        const driveFolderCover = await findDriveImageInFolder(albumFolderId, false);
+        if (driveFolderCover) {
+          coverCache.set(cacheKey, driveFolderCover);
+          return driveFolderCover;
         }
+      }
 
-        const isArtistOnly = !cleanAlbum || cleanAlbum.toLowerCase() === String(cleanArtist || "").toLowerCase();
-        const query = cleanArtist && cleanArtist !== "Unbekannter Künstler" && cleanArtist !== "Künstler"
-          ? (isArtistOnly ? cleanArtist : `${cleanArtist} ${cleanAlbum}`)
-          : cleanAlbum;
+      const isArtistOnly = !cleanAlbum || cleanAlbum.toLowerCase() === cleanArtist.toLowerCase();
+      const query = cleanArtist && cleanArtist !== "Unbekannter Künstler" && cleanArtist !== "Künstler"
+        ? (isArtistOnly ? cleanArtist : `${cleanArtist} ${cleanAlbum}`)
+        : cleanAlbum;
 
+      if (!query) {
+        coverCache.set(cacheKey, null);
+        return null;
+      }
+
+      // 3. Deezer Album-Cover-Suche (sehr zuverlässig auch bei deutschen & 90er-Alben)
+      const deezerCover = await fetchDeezerAlbumJsonp(query);
+      if (deezerCover) {
+        coverCache.set(cacheKey, deezerCover);
+        return deezerCover;
+      }
+
+      // 4. iTunes Album-Cover-Suche als Fallback
+      try {
         const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=album&limit=1`);
         if (res.ok) {
           const json = await res.json();
@@ -1608,9 +1690,8 @@
 
     async function resolveTrackCover(track) {
       if (!track) return null;
-      const cleanAlbum = track.album.replace(/_/g, " ").replace(/^\[\d{4}\]\s*/, "").replace(/\(\d{4}\)/, "").trim();
-      const target = cleanAlbum !== "Musik" && cleanAlbum !== "Google Drive Suche" ? cleanAlbum : track.title;
-      return resolveAlbumCoverByQuery(track.artist, target, track.coverFileId);
+      const target = track.album !== "Musik" && track.album !== "Google Drive Suche" ? track.album : track.title;
+      return resolveAlbumCoverByQuery(track.artist, target, track.coverFileId, track.parentId);
     }
 
     function hydrateVisibleCovers() {
@@ -1631,13 +1712,14 @@
         }
       });
 
-      // 2. Album-Cover laden
+      // 2. Album- & Song-Cover laden
       const albumEls = document.querySelectorAll("[data-album-cover-query]");
       albumEls.forEach(async (el) => {
         const artist = el.getAttribute("data-album-artist") || "";
         const album = el.getAttribute("data-album-cover-query") || "";
         const coverId = el.getAttribute("data-album-cover-id") || null;
-        const url = await resolveAlbumCoverByQuery(artist, album, coverId);
+        const folderId = el.getAttribute("data-album-folder-id") || null;
+        const url = await resolveAlbumCoverByQuery(artist, album, coverId, folderId);
         if (url && el.isConnected) {
           const img = el.querySelector("img");
           const fb = el.querySelector(".album-cover-fallback");
@@ -2282,6 +2364,7 @@
       appState.view = "collection";
       appState.visibleLimit = PAGE_SIZE;
       renderCurrentView();
+      hydrateVisibleCovers();
     }
 
     function openPlaylist(plId) {
@@ -2292,6 +2375,7 @@
       appState.view = "collection";
       appState.visibleLimit = PAGE_SIZE;
       renderCurrentView();
+      hydrateVisibleCovers();
     }
 
     function openArtistOrAlbum(mode, value) {
@@ -2309,6 +2393,7 @@
       appState.visibleLimit = PAGE_SIZE;
       document.getElementById("contentScroll").scrollTop = 0;
       renderCurrentView();
+      hydrateVisibleCovers();
     }
 
     function handleSearchInput() {
@@ -2369,7 +2454,7 @@
         : escapeHtml(album.artist || "Album");
 
       return `
-        <button onclick="${clickHandler}" data-album-cover-query="${escapeAttr(album.title)}" data-album-artist="${escapeAttr(album.artist)}" data-album-cover-id="${escapeAttr(album.coverFileId || "")}" class="group bg-card hover:bg-hover border border-border/50 rounded-xl p-3 text-left flex flex-col gap-2.5 transition">
+        <button onclick="${clickHandler}" data-album-cover-query="${escapeAttr(album.title)}" data-album-artist="${escapeAttr(album.artist)}" data-album-cover-id="${escapeAttr(album.coverFileId || "")}" data-album-folder-id="${escapeAttr(album.id || "")}" class="group bg-card hover:bg-hover border border-border/50 rounded-xl p-3 text-left flex flex-col gap-2.5 transition">
           <div class="w-full aspect-square rounded-lg bg-bg border border-border/60 overflow-hidden flex items-center justify-center relative">
             <div class="album-cover-fallback flex flex-col items-center justify-center text-neutral-500 p-2 text-center">
               <svg class="w-10 h-10 text-accent/80 mb-1" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
@@ -2480,7 +2565,7 @@
                   <h2 class="text-sm font-semibold text-white mb-3">Alben & Ordner (${folders.length})</h2>
                   <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
                     ${folders.slice(0, appState.visibleLimit).map((f) =>
-                      renderAlbumCardHtml({ id: f.id, title: f.name, artist: parentArtist, coverFileId: null, tracks: [] }, false)
+                      renderAlbumCardHtml({ id: f.id, title: f.name, artist: parentArtist, coverFileId: folderCoverFileCache.get(f.id) || null, tracks: [] }, false)
                     ).join("")}
                   </div>
                 </div>
@@ -2595,7 +2680,7 @@
           </div>
         `;
       } else if (appState.view === "search") {
-        // 3. SPOTIFY-SUCHE (KÜNSTLER-TREFFER GENAU WIE BEI SPOTIFY: FOTO + NAME + "KÜNSTLER")
+        // 3. SPOTIFY-SUCHE (KÜNSTLER-TREFFER + SONGS MIT COVER)
         const query = (document.getElementById("searchInput")?.value || "").trim();
         const qLower = query.toLowerCase();
 
@@ -2815,13 +2900,17 @@
           ${slice.map((t, idx) => {
             const isCurrent = currentTrack && currentTrack.id === t.id;
             const fav = isFavorite(t.id);
+            const coverQuery = t.album !== "Musik" && t.album !== "Google Drive Suche" ? t.album : t.title;
             return `
-              <div onclick="playTrackFromList(window._currentRenderedList, ${idx}, false)" class="flex items-center justify-between gap-3 px-3 py-2.5 hover:bg-hover cursor-pointer transition">
+              <div onclick="playTrackFromList(window._currentRenderedList, ${idx}, false)" class="flex items-center justify-between gap-3 px-3 py-2 hover:bg-hover cursor-pointer transition">
                 <div class="flex items-center gap-3 min-w-0 flex-1">
-                  <div class="w-6 text-center text-xs shrink-0 ${isCurrent ? "text-accent font-medium" : "text-neutral-500"}">
-                    ${isCurrent && appState.isPlaying
-                      ? `<span class="inline-flex items-end gap-0.5 h-3"><span class="eq-bar"></span><span class="eq-bar"></span><span class="eq-bar"></span></span>`
-                      : idx + 1}
+                  <div data-album-cover-query="${escapeAttr(coverQuery)}" data-album-artist="${escapeAttr(t.artist)}" data-album-cover-id="${escapeAttr(t.coverFileId || "")}" data-album-folder-id="${escapeAttr(t.parentId || "")}" class="w-10 h-10 rounded-md bg-bg border border-border/50 overflow-hidden flex items-center justify-center shrink-0 relative">
+                    <span class="album-cover-fallback text-xs ${isCurrent ? "text-accent font-medium" : "text-neutral-500"}">
+                      ${isCurrent && appState.isPlaying
+                        ? `<span class="inline-flex items-end gap-0.5 h-3"><span class="eq-bar"></span><span class="eq-bar"></span><span class="eq-bar"></span></span>`
+                        : idx + 1}
+                    </span>
+                    <img src="" alt="" class="hidden w-full h-full object-cover" />
                   </div>
                   <div class="min-w-0 flex-1">
                     <p class="text-sm truncate ${isCurrent ? "text-accent font-medium" : "text-white"}">${escapeHtml(t.title)}</p>
