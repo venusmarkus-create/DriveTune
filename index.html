@@ -2,11 +2,11 @@
 <html lang="de" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>DriveTune</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -28,6 +28,21 @@
   </script>
   <style>
     * { -webkit-tap-highlight-color: transparent; }
+    html, body {
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+    }
+    .app-shell {
+      height: 100vh;
+      height: 100dvh;
+    }
+    .safe-bottom {
+      padding-bottom: max(0.6rem, env(safe-area-inset-bottom));
+    }
+    .safe-top {
+      padding-top: max(0.9rem, env(safe-area-inset-top));
+    }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: #333333; border-radius: 9999px; }
@@ -74,7 +89,7 @@
     .eq-bar:nth-child(3) { animation-delay: 0.4s; }
   </style>
 </head>
-<body class="bg-bg text-neutral-100 font-sans font-normal antialiased h-screen flex flex-col overflow-hidden select-none">
+<body class="bg-bg text-neutral-100 font-sans font-normal antialiased app-shell flex flex-col overflow-hidden select-none">
 
   <!-- HAUPTBEREICH: DESKTOP SIDEBAR + CONTENT -->
   <div class="flex-1 flex min-h-0 overflow-hidden">
@@ -138,7 +153,7 @@
     <div class="flex-1 flex flex-col min-w-0 bg-bg md:my-2 md:mr-2 md:rounded-xl overflow-hidden">
 
       <!-- TOP-HEADER -->
-      <header class="bg-bg/90 backdrop-blur-md px-3 sm:px-4 py-3 flex items-center justify-between gap-2 sm:gap-3 border-b border-border/60 z-20">
+      <header class="bg-bg/95 backdrop-blur-md px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 sm:gap-3 border-b border-border/60 z-20 shrink-0">
         <div class="flex md:hidden items-center gap-2 shrink-0">
           <div class="w-7 h-7 rounded-full bg-accent text-black flex items-center justify-center">
             <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
@@ -155,8 +170,8 @@
             id="searchInput"
             onfocus="if(appState.view !== 'search') switchView('search')"
             oninput="handleSearchInput()"
-            placeholder="Suche..."
-            class="w-full pl-9 pr-7 py-2 rounded-full bg-card hover:bg-hover focus:bg-hover border border-transparent focus:border-neutral-600 text-xs sm:text-sm font-normal text-white placeholder-neutral-400 focus:outline-none transition"
+            placeholder="Künstler, Album oder Lied..."
+            class="w-full pl-9 pr-7 py-1.5 sm:py-2 rounded-full bg-card hover:bg-hover focus:bg-hover border border-transparent focus:border-neutral-600 text-xs sm:text-sm font-normal text-white placeholder-neutral-400 focus:outline-none transition"
           />
           <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white text-xs">✕</button>
         </div>
@@ -164,7 +179,7 @@
         <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button id="driveAuthBtn" onclick="handleDriveAuth()" class="px-3 py-1.5 rounded-full bg-card hover:bg-hover border border-border text-xs font-medium text-white flex items-center gap-1.5 transition">
             <span id="driveStatusDot" class="w-2 h-2 rounded-full bg-neutral-500 shrink-0"></span>
-            <span id="driveAuthLabel" class="truncate max-w-[110px] sm:max-w-none">Verbinden</span>
+            <span id="driveAuthLabel" class="truncate max-w-[100px] sm:max-w-none">Verbinden</span>
           </button>
 
           <button onclick="openSettingsModal()" title="Einstellungen" class="p-2 rounded-full bg-card hover:bg-hover text-neutral-300 hover:text-white transition">
@@ -177,7 +192,7 @@
       </header>
 
       <!-- KOMPAKTER SCAN-/STATUS-BALKEN -->
-      <div id="statusBar" class="hidden bg-card/95 border-b border-border px-4 py-1.5 text-xs flex items-center justify-between gap-2">
+      <div id="statusBar" class="hidden bg-card/95 border-b border-border px-4 py-1.5 text-xs flex items-center justify-between gap-2 shrink-0">
         <div class="flex items-center gap-2 min-w-0">
           <span id="statusPulse" class="w-2 h-2 rounded-full bg-accent animate-pulse shrink-0"></span>
           <span id="statusText" class="text-neutral-300 truncate"></span>
@@ -186,45 +201,48 @@
       </div>
 
       <!-- SCROLLBARER INHALTSBEREICH -->
-      <main id="contentScroll" onscroll="handleScrollPagination()" class="flex-1 overflow-y-auto px-4 py-4 pb-8">
+      <main id="contentScroll" onscroll="handleScrollPagination()" class="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 py-3 sm:py-4 pb-6">
         <div id="viewContainer" class="max-w-6xl mx-auto"></div>
       </main>
     </div>
   </div>
 
   <!-- MOBILE UNTERE NAVIGATION -->
-  <nav class="md:hidden bg-rail border-t border-border px-2 py-1.5 flex items-center justify-around z-20">
-    <button onclick="switchView('home')" id="nav-mob-home" class="mob-nav flex flex-col items-center gap-0.5 px-3 py-1 text-white">
-      <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3l9-8z"/></svg>
+  <nav class="md:hidden bg-rail border-t border-border px-2 py-1 flex items-center justify-around z-20 shrink-0">
+    <button onclick="switchView('home')" id="nav-mob-home" class="mob-nav flex flex-col items-center gap-0.5 px-3 py-0.5 text-white">
+      <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3l9-8z"/></svg>
       <span class="text-[10px]">Startseite</span>
     </button>
-    <button onclick="switchView('search')" id="nav-mob-search" class="mob-nav flex flex-col items-center gap-0.5 px-3 py-1 text-neutral-400">
-      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
+    <button onclick="switchView('search')" id="nav-mob-search" class="mob-nav flex flex-col items-center gap-0.5 px-3 py-0.5 text-neutral-400">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
       <span class="text-[10px]">Suche</span>
     </button>
-    <button onclick="switchView('library')" id="nav-mob-library" class="mob-nav flex flex-col items-center gap-0.5 px-3 py-1 text-neutral-400">
-      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+    <button onclick="switchView('library')" id="nav-mob-library" class="mob-nav flex flex-col items-center gap-0.5 px-3 py-0.5 text-neutral-400">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
       <span class="text-[10px]">Bibliothek</span>
     </button>
   </nav>
 
-  <!-- PLAYER-LEISTE UNTEN -->
-  <footer class="bg-card border-t border-border px-3 sm:px-4 py-2.5 z-30">
-    <div class="max-w-7xl mx-auto flex items-center justify-between gap-3">
+  <!-- MINI-PLAYER-LEISTE UNTEN (ANTIPPEN ÖFFNET GROSSEN SPOTIFY-COVER-PLAYER) -->
+  <footer class="bg-card border-t border-border px-3 sm:px-4 pt-2 safe-bottom z-30 shrink-0">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-3">
 
-      <!-- LINKS: COVER, TITEL, KÜNSTLER, HERZ -->
-      <div class="flex items-center gap-3 min-w-0 w-1/2 sm:w-1/3">
-        <div id="playerArt" class="w-11 h-11 rounded-md bg-hover flex items-center justify-center shrink-0 overflow-hidden">
-          <svg class="w-5 h-5 text-neutral-400" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
-        </div>
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-1.5">
-            <p id="playerTitle" class="text-sm font-normal text-white truncate">DriveTune</p>
-            <span id="playerQualityPill" class="hidden px-1.5 py-0.5 rounded text-[10px] font-medium bg-accent/20 text-accent shrink-0">FLAC</span>
+      <!-- LINKS: COVER, TITEL, KÜNSTLER (KLICKBAR FÜR VOLLBILD-PLAYER) -->
+      <div class="flex items-center gap-2.5 min-w-0 flex-1 sm:flex-initial sm:w-1/3">
+        <div onclick="openNowPlaying()" class="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer group">
+          <div id="playerArt" class="w-10 h-10 rounded-md bg-hover flex items-center justify-center shrink-0 overflow-hidden relative">
+            <svg id="playerArtFallback" class="w-5 h-5 text-neutral-400" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+            <img id="playerArtImg" src="" alt="" class="hidden w-full h-full object-cover" />
           </div>
-          <p id="playerArtist" class="text-xs font-normal text-neutral-400 truncate">Bereit zur Wiedergabe</p>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5">
+              <p id="playerTitle" class="text-xs sm:text-sm font-normal text-white group-hover:underline truncate">DriveTune</p>
+              <span id="playerQualityPill" class="hidden px-1.5 py-0.5 rounded text-[10px] font-medium bg-accent/20 text-accent shrink-0">FLAC</span>
+            </div>
+            <p id="playerArtist" class="text-[11px] sm:text-xs font-normal text-neutral-400 truncate">Tippen für Cover & Details</p>
+          </div>
         </div>
-        <button onclick="toggleCurrentFavorite()" id="playerHeartBtn" aria-label="Favorit" class="p-1.5 text-neutral-400 hover:text-white transition shrink-0">
+        <button onclick="toggleCurrentFavorite()" id="playerHeartBtn" aria-label="Favorit" class="p-1 text-neutral-400 hover:text-white transition shrink-0">
           <svg id="playerHeartIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/>
           </svg>
@@ -232,15 +250,15 @@
       </div>
 
       <!-- MITTE: STEUERUNG & FORTSCHRITTSBALKEN -->
-      <div class="flex flex-col items-center gap-1 flex-1 max-w-lg">
-        <div class="flex items-center gap-3 sm:gap-4">
+      <div class="flex flex-col items-center gap-1 shrink-0 sm:flex-1 sm:max-w-lg">
+        <div class="flex items-center gap-2 sm:gap-4">
           <button onclick="toggleShuffle()" id="btnShuffle" aria-label="Shuffle" class="hidden sm:block p-1 text-neutral-400 hover:text-white transition">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
           </button>
           <button onclick="prevTrack()" aria-label="Zurück" class="p-1 text-neutral-300 hover:text-white transition">
             <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
           </button>
-          <button onclick="togglePlay()" id="btnPlayPause" aria-label="Play oder Pause" class="w-9 h-9 rounded-full bg-white hover:scale-105 text-black flex items-center justify-center transition">
+          <button onclick="togglePlay()" id="btnPlayPause" aria-label="Play oder Pause" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white hover:scale-105 text-black flex items-center justify-center transition">
             <svg id="iconPlay" class="w-4 h-4 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
             <svg id="iconPause" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
           </button>
@@ -261,8 +279,8 @@
       </div>
 
       <!-- RECHTS: DJ-CROSSFADE, CONNECT (SONOS), LAUTSTÄRKE -->
-      <div class="flex items-center justify-end gap-2 sm:gap-3 sm:w-1/3">
-        <button onclick="cycleCrossfade()" id="djCrossfadeBtn" title="DJ-Crossfade umschalten" class="px-2 py-1 rounded-full bg-bg border border-border text-[11px] text-neutral-300 hover:text-white flex items-center gap-1 transition">
+      <div class="flex items-center justify-end gap-1.5 sm:gap-3 shrink-0 sm:w-1/3">
+        <button onclick="cycleCrossfade()" id="djCrossfadeBtn" title="DJ-Crossfade umschalten" class="px-2 py-1 rounded-full bg-bg border border-border text-[10px] sm:text-[11px] text-neutral-300 hover:text-white flex items-center gap-1 transition">
           <span class="text-accent">DJ</span>
           <span id="djCrossfadeLabel">10s</span>
         </button>
@@ -288,12 +306,101 @@
       </div>
     </div>
 
-    <div class="flex sm:hidden items-center gap-2 mt-1.5 text-[10px] text-neutral-400">
+    <!-- Mobile Mini-Fortschrittsbalken -->
+    <div class="flex sm:hidden items-center gap-2 mt-1 text-[10px] text-neutral-400">
       <span id="timeCurrentMob" class="w-7 text-right tabular-nums">0:00</span>
       <input type="range" id="seekBarMob" min="0" max="100" step="0.1" value="0" oninput="seekAudio(this.value)" class="flex-1" />
       <span id="timeTotalMob" class="w-7 tabular-nums">0:00</span>
     </div>
   </footer>
+
+  <!-- SPOTIFY-VOLLBILD-PLAYER ("NOW PLAYING" MIT GROSSEM ALBUM-COVER) -->
+  <div id="nowPlayingModal" class="fixed inset-0 bg-gradient-to-b from-neutral-800 via-bg to-black z-50 hidden flex-col justify-between px-5 sm:px-8 safe-top safe-bottom">
+    <!-- Kopfzeile -->
+    <div class="flex items-center justify-between pt-2">
+      <button onclick="closeNowPlaying()" aria-label="Schließen" class="p-2 -ml-2 text-neutral-300 hover:text-white">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+        </svg>
+      </button>
+      <div class="text-center min-w-0 px-2">
+        <p class="text-[10px] uppercase tracking-widest text-neutral-400">Wiedergabe aus Album / Ordner</p>
+        <p id="npAlbumHeader" class="text-xs font-medium text-white truncate">DriveTune</p>
+      </div>
+      <button onclick="openCurrentTrackPlaylistModal()" title="Zu Playlist hinzufügen" class="p-2 -mr-2 text-neutral-300 hover:text-white">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Großes Album-Cover -->
+    <div class="my-auto flex items-center justify-center py-4">
+      <div class="w-64 h-64 sm:w-80 sm:h-80 rounded-2xl bg-card border border-border/70 shadow-2xl overflow-hidden flex items-center justify-center relative">
+        <div id="npCoverFallback" class="flex flex-col items-center justify-center text-neutral-500 p-6 text-center">
+          <svg class="w-20 h-20 text-accent/80 mb-2" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+          <span id="npFallbackText" class="text-xs text-neutral-400 line-clamp-2">DriveTune</span>
+        </div>
+        <img id="npCoverImg" src="" alt="Album Cover" class="hidden w-full h-full object-cover" />
+      </div>
+    </div>
+
+    <!-- Titel, Künstler, Herz & Steuerung -->
+    <div class="max-w-md w-full mx-auto space-y-4 pb-3">
+      <div class="flex items-center justify-between gap-3">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2">
+            <h2 id="npTitle" class="text-lg sm:text-xl font-bold text-white truncate">Kein Titel aktiv</h2>
+            <span id="npQualityBadge" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-accent/20 text-accent shrink-0">FLAC</span>
+          </div>
+          <p id="npArtist" class="text-sm text-neutral-400 truncate mt-0.5">Wähle ein Lied aus deiner Sammlung</p>
+        </div>
+        <button onclick="toggleCurrentFavorite()" class="p-2 text-neutral-300 hover:text-white shrink-0">
+          <svg id="npHeartIcon" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Zeitleiste -->
+      <div class="space-y-1">
+        <input type="range" id="npSeekBar" min="0" max="100" step="0.1" value="0" oninput="seekAudio(this.value)" class="w-full" />
+        <div class="flex justify-between text-[11px] text-neutral-400 tabular-nums">
+          <span id="npTimeCurrent">0:00</span>
+          <span id="npTimeTotal">0:00</span>
+        </div>
+      </div>
+
+      <!-- Große Transport-Tasten -->
+      <div class="flex items-center justify-between pt-1">
+        <button onclick="toggleShuffle()" id="npBtnShuffle" class="p-2 text-neutral-400 hover:text-white transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+        </button>
+        <button onclick="prevTrack()" class="p-2 text-white hover:scale-105 transition">
+          <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+        </button>
+        <button onclick="togglePlay()" class="w-16 h-16 rounded-full bg-white hover:scale-105 text-black flex items-center justify-center shadow-lg transition">
+          <svg id="npIconPlay" class="w-7 h-7 ml-1" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          <svg id="npIconPause" class="w-7 h-7 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+        </button>
+        <button onclick="nextTrack(false)" class="p-2 text-white hover:scale-105 transition">
+          <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+        </button>
+        <button onclick="cycleRepeat()" id="npBtnRepeat" class="p-2 text-neutral-400 hover:text-white transition relative">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 1l4 4-4 4M3 11V9a4 4 0 014-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 01-4 4H3"/></svg>
+          <span id="npRepeatOneDot" class="hidden absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-accent"></span>
+        </button>
+      </div>
+
+      <!-- Fußzeile im Vollbild-Player -->
+      <div class="flex items-center justify-between text-xs text-neutral-400 pt-1">
+        <button onclick="cycleCrossfade()" class="px-2.5 py-1 rounded-full bg-card border border-border text-neutral-300">
+          DJ-Crossfade: <span id="npCrossfadeText" class="text-accent font-medium">10s</span>
+        </button>
+        <span id="npSpeakerText" class="truncate max-w-[160px]">Dieser Browser</span>
+      </div>
+    </div>
+  </div>
 
   <!-- EINSTELLUNGS-MODAL -->
   <div id="settingsModal" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
@@ -314,8 +421,8 @@
         <div>
           <label class="block text-neutral-400 mb-1">Suchbereich in Google Drive</label>
           <select id="cfgScanMode" onchange="toggleCfgFolderInput()" class="w-full px-3 py-2 rounded-xl bg-bg border border-border text-white focus:outline-none focus:border-accent">
-            <option value="global">Gesamtes Google Drive durchsuchen</option>
             <option value="folder">Bestimmter Musik-Ordner</option>
+            <option value="global">Gesamtes Google Drive durchsuchen</option>
           </select>
         </div>
 
@@ -396,12 +503,12 @@
 
     const appState = {
       view: "home", // 'home' | 'search' | 'library' | 'collection'
-      collection: null, // { type, title, subtitle, tracks }
-      libraryTab: "playlists", // 'playlists' | 'artists' | 'albums' | 'folders'
-      searchFilter: "all", // 'all' | 'flac' | 'mp3' | 'folders'
+      collection: null,
+      libraryTab: "playlists",
+      searchFilter: "all",
       clientId: localStorage.getItem("dt_client_id") || DEFAULT_CLIENT_ID,
       folderId: localStorage.getItem("dt_folder_id") || DEFAULT_FOLDER_ID,
-      scanMode: localStorage.getItem("dt_scan_mode") || "global",
+      scanMode: localStorage.getItem("dt_scan_mode") || "folder",
       crossfadeSec: Number(localStorage.getItem("dt_crossfade") ?? 10),
       speaker: localStorage.getItem("dt_speaker") || "Dieser Browser",
       accessToken: null,
@@ -414,14 +521,15 @@
       currentIndex: -1,
       isPlaying: false,
       shuffle: false,
-      repeat: "none", // 'none' | 'all' | 'one'
+      repeat: "none",
       volume: Number(localStorage.getItem("dt_volume") ?? 1),
       muted: false,
       visibleLimit: PAGE_SIZE,
-      pendingAddTrackId: null
+      pendingAddTrackId: null,
+      currentCoverUrl: null
     };
 
-    // Dual-Audio-Decks für echten 10-Sekunden-DJ-Crossfade
+    const coverCache = new Map();
     const deckA = new Audio();
     const deckB = new Audio();
     deckA.crossOrigin = "anonymous";
@@ -434,7 +542,7 @@
     let fadeInterval = null;
 
     // =========================================================================
-    // INDEXEDDB CACHE FÜR SCHNELLES LADEN DER MUSIKBIBLIOTHEK
+    // INDEXEDDB CACHE
     // =========================================================================
     const DB_NAME = "DriveTuneDB";
     const STORE_NAME = "tracks";
@@ -460,7 +568,7 @@
           const tx = db.transaction(STORE_NAME, "readonly");
           const store = tx.objectStore(STORE_NAME);
           const req = store.getAll();
-          req.onsuccess = () => resolve(req.result || []);
+          req.onsuccess = () => resolve((req.result || []).filter((t) => t && t.ext !== "m3u" && t.ext !== "pls"));
           req.onerror = () => resolve([]);
         });
       } catch {
@@ -576,7 +684,7 @@
     }
 
     // =========================================================================
-    // GOOGLE DRIVE MUSIK-SCANNER
+    // GOOGLE DRIVE MUSIK-SCANNER (INKL. COVER-DATEIEN AUS ORDNER)
     // =========================================================================
     async function scanGoogleDrive() {
       if (!appState.accessToken) {
@@ -593,34 +701,53 @@
         showStatus("Starte Musik-Scan in Google Drive...", false);
 
         if (appState.scanMode === "global") {
+          const folderNameMap = {};
+          const folderCoverMap = {};
           let pageToken = null;
           let page = 0;
+
           do {
             page++;
             showStatus(`Durchsuche Google Drive (Seite ${page}) • ${found.length.toLocaleString("de-DE")} Titel...`, false);
-            const q = encodeURIComponent("(mimeType contains 'audio/' or name contains '.flac' or name contains '.mp3' or name contains '.wav' or name contains '.m4a' or name contains '.ogg') and trashed = false");
+            const q = encodeURIComponent("(mimeType = 'application/vnd.google-apps.folder' or mimeType contains 'image/' or name contains '.flac' or name contains '.mp3' or name contains '.wav' or name contains '.m4a' or name contains '.aac' or name contains '.ogg') and trashed = false");
             const fields = encodeURIComponent("nextPageToken, files(id, name, mimeType, size, parents)");
             const url = `https://www.googleapis.com/drive/v3/files?q=${q}&fields=${fields}&pageSize=1000&${DRIVE_PARAMS}${pageToken ? `&pageToken=${pageToken}` : ""}`;
 
             const data = await fetchDriveApi(url);
             if (data.files) {
               for (const f of data.files) {
-                const track = mapDriveFileToTrack(f, "Musik");
-                if (track) found.push(track);
+                const parentId = f.parents && f.parents[0];
+                if (f.mimeType === "application/vnd.google-apps.folder") {
+                  folderNameMap[f.id] = f.name;
+                } else if ((f.mimeType || "").startsWith("image/") && parentId) {
+                  if (!folderCoverMap[parentId] || /cover|folder|front/i.test(f.name)) {
+                    folderCoverMap[parentId] = f.id;
+                  }
+                } else {
+                  const folderName = (parentId && folderNameMap[parentId]) || "Musik";
+                  const track = mapDriveFileToTrack(f, folderName, parentId);
+                  if (track) found.push(track);
+                }
               }
             }
             pageToken = data.nextPageToken;
           } while (pageToken);
 
-          if (found.length === 0) {
-            const shortcutsUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent("mimeType = 'application/vnd.google-apps.shortcut' and trashed = false")}&fields=${encodeURIComponent("files(id, name, shortcutDetails)")}&${DRIVE_PARAMS}`;
-            const shortcutData = await fetchDriveApi(shortcutsUrl);
-            const folderShortcuts = (shortcutData.files || []).filter(
-              (s) => s.shortcutDetails?.targetMimeType === "application/vnd.google-apps.folder" && s.shortcutDetails?.targetId
-            );
-            for (const sc of folderShortcuts) {
-              await scanFolderRecursive(sc.shortcutDetails.targetId, sc.name || "Musik", found, visited);
+          for (const t of found) {
+            if (t._parentId) {
+              if (folderNameMap[t._parentId]) {
+                const realAlbum = folderNameMap[t._parentId];
+                t.album = realAlbum;
+                t.folder = realAlbum;
+                if (t.artist === "Unbekannter Künstler" && realAlbum !== "Musik") {
+                  t.artist = realAlbum;
+                }
+              }
+              if (folderCoverMap[t._parentId]) {
+                t.coverFileId = folderCoverMap[t._parentId];
+              }
             }
+            delete t._parentId;
           }
         } else {
           let targetFolderId = appState.folderId.trim() || DEFAULT_FOLDER_ID;
@@ -664,6 +791,9 @@
         showStatus(`Lese Ordner: ${shortName} • ${found.length.toLocaleString("de-DE")} Titel...`, false);
 
         let pageToken = null;
+        const folderTracks = [];
+        let folderCoverId = null;
+
         do {
           const q = encodeURIComponent(`'${current.id}' in parents and trashed = false`);
           const fields = encodeURIComponent("nextPageToken, files(id, name, mimeType, size, shortcutDetails)");
@@ -683,20 +813,29 @@
                     mimeType: tMime,
                     size: file.size
                   }, current.path);
-                  if (track) found.push(track);
+                  if (track) folderTracks.push(track);
                 }
               } else if (file.mimeType === "application/vnd.google-apps.folder") {
                 queue.push({ id: file.id, path: `${current.path} / ${file.name}` });
+              } else if ((file.mimeType || "").startsWith("image/") || /\.(jpg|jpeg|png|webp)$/i.test(file.name)) {
+                if (!folderCoverId || /cover|folder|front/i.test(file.name)) {
+                  folderCoverId = file.id;
+                }
               } else {
                 const track = mapDriveFileToTrack(file, current.path);
-                if (track) found.push(track);
+                if (track) folderTracks.push(track);
               }
             }
           }
           pageToken = data.nextPageToken;
         } while (pageToken);
 
-        if (visited.size % 6 === 0 && found.length > 0) {
+        for (const t of folderTracks) {
+          if (folderCoverId) t.coverFileId = folderCoverId;
+          found.push(t);
+        }
+
+        if (visited.size % 5 === 0 && found.length > 0) {
           appState.allTracks = [...found];
           updateSidebarCounters();
           renderCurrentView();
@@ -724,51 +863,186 @@
       return res.json();
     }
 
-    function mapDriveFileToTrack(file, folderPath) {
+    function mapDriveFileToTrack(file, folderPath, parentId = null) {
       const name = file.name || "";
       const extMatch = name.match(/\.([a-z0-9]{2,5})$/i);
       const ext = extMatch ? extMatch[1].toLowerCase() : "";
-      const audioExts = ["mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "wma"];
-      if (!audioExts.includes(ext) && !(file.mimeType || "").startsWith("audio/")) {
+      const allowedExts = ["mp3", "flac", "wav", "m4a", "aac", "ogg", "opus"];
+      if (!allowedExts.includes(ext)) {
         return null;
       }
 
-      const baseName = name.replace(/\.[^/.]+$/, "");
-      let artist = "Unbekannter Künstler";
+      let baseName = name.replace(/\.[^/.]+$/, "").replace(/_/g, " ").replace(/\s+/g, " ").trim();
+      baseName = baseName.replace(/^[\(\[]?\d{1,3}[\)\]]?[\s._-]+/, "").trim();
+
+      let artist = "";
       let title = baseName;
 
-      // Versuche "Künstler - Titel" aus Dateinamen zu erkennen
-      const cleanName = baseName.replace(/^\d{1,3}[\s._-]+/, "");
-      if (cleanName.includes(" - ")) {
-        const parts = cleanName.split(" - ");
-        artist = parts[0].trim() || artist;
-        title = parts.slice(1).join(" - ").trim() || title;
-      } else {
-        const folderParts = folderPath.split(" / ");
-        if (folderParts.length >= 2) {
-          artist = folderParts[folderParts.length - 2] || folderParts[folderParts.length - 1];
+      const bracketMatch = baseName.match(/^\[([^\]]+)\]\s*(.+)$/);
+      if (bracketMatch) {
+        artist = bracketMatch[1].trim();
+        title = bracketMatch[2].trim();
+      } else if (baseName.includes(" - ")) {
+        const parts = baseName.split(" - ");
+        if (/^\d{4}$/.test(parts[0].trim()) && parts.length >= 3) {
+          artist = parts[1].trim();
+          title = parts.slice(2).join(" - ").trim();
+        } else {
+          artist = parts[0].trim();
+          title = parts.slice(1).join(" - ").trim();
         }
       }
 
-      const folderParts = folderPath.split(" / ");
+      const folderParts = folderPath.split(" / ").map((p) => p.trim()).filter(Boolean);
       const album = folderParts[folderParts.length - 1] || "Google Drive";
-      const isFlac = ext === "flac" || ext === "wav";
-      const sizeBytes = Number(file.size || 0);
-      const qualityTag = isFlac ? "FLAC Lossless" : `${ext.toUpperCase()}`;
 
+      if (!artist) {
+        if (folderParts.length >= 2 && !["musik", "sampler", "ganze alben", "charts", "künstler"].includes(folderParts[folderParts.length - 2].toLowerCase())) {
+          artist = folderParts[folderParts.length - 2];
+        } else if (album !== "Musik" && album !== "Google Drive") {
+          artist = album;
+        } else {
+          artist = "Unbekannter Künstler";
+        }
+      }
+
+      const isFlac = ext === "flac" || ext === "wav";
       return {
         id: file.id,
+        _parentId: parentId,
+        coverFileId: null,
         name,
-        title,
+        title: title || baseName,
         artist,
         album,
         folder: folderPath,
         ext,
         isFlac,
-        qualityTag,
-        size: sizeBytes,
+        size: Number(file.size || 0),
         mimeType: file.mimeType || (isFlac ? "audio/flac" : "audio/mpeg")
       };
+    }
+
+    // =========================================================================
+    // ALBUM-COVER LADEN (GOOGLE DRIVE ORDNER-COVER ODER ITUNES FALLBACK)
+    // =========================================================================
+    async function resolveTrackCover(track) {
+      if (!track) return null;
+      const cacheKey = track.coverFileId || `${track.artist}|${track.album}|${track.title}`;
+      if (coverCache.has(cacheKey)) {
+        return coverCache.get(cacheKey);
+      }
+
+      // 1. Zuerst prüfen, ob eine Cover-Bilddatei im Google Drive Ordner liegt
+      if (track.coverFileId && appState.accessToken) {
+        try {
+          const res = await fetch(
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(track.coverFileId)}?alt=media&${DRIVE_PARAMS}`,
+            { headers: { Authorization: `Bearer ${appState.accessToken}` } }
+          );
+          if (res.ok) {
+            const blob = await res.blob();
+            const objUrl = URL.createObjectURL(blob);
+            coverCache.set(cacheKey, objUrl);
+            return objUrl;
+          }
+        } catch {}
+      }
+
+      // 2. Fallback: Offizielles Album-Cover per iTunes Search API abrufen
+      try {
+        const cleanAlbum = track.album.replace(/^\[\d{4}\]\s*/, "").replace(/\(\d{4}\)/, "").trim();
+        const query = track.artist !== "Unbekannter Künstler"
+          ? `${track.artist} ${cleanAlbum !== "Musik" ? cleanAlbum : track.title}`
+          : track.title;
+        const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&limit=1`);
+        if (res.ok) {
+          const json = await res.json();
+          if (json.results && json.results[0]?.artworkUrl100) {
+            const hiRes = json.results[0].artworkUrl100.replace("100x100bb", "600x600bb");
+            coverCache.set(cacheKey, hiRes);
+            return hiRes;
+          }
+        }
+      } catch {}
+
+      coverCache.set(cacheKey, null);
+      return null;
+    }
+
+    function applyCoverToUI(coverUrl, track) {
+      appState.currentCoverUrl = coverUrl;
+
+      // Mini-Player Cover
+      const miniImg = document.getElementById("playerArtImg");
+      const miniFb = document.getElementById("playerArtFallback");
+      if (coverUrl) {
+        miniImg.src = coverUrl;
+        miniImg.classList.remove("hidden");
+        miniFb.classList.add("hidden");
+      } else {
+        miniImg.classList.add("hidden");
+        miniFb.classList.remove("hidden");
+      }
+
+      // Großes Vollbild-Player Cover
+      const npImg = document.getElementById("npCoverImg");
+      const npFb = document.getElementById("npCoverFallback");
+      const npFbText = document.getElementById("npFallbackText");
+      if (npFbText && track) npFbText.textContent = track.album || track.title;
+      if (coverUrl) {
+        npImg.src = coverUrl;
+        npImg.classList.remove("hidden");
+        npFb.classList.add("hidden");
+      } else {
+        npImg.classList.add("hidden");
+        npFb.classList.remove("hidden");
+      }
+
+      // Smartwatch / Sperrbildschirm MediaSession aktualisieren
+      if ("mediaSession" in navigator && track) {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: track.title,
+          artist: track.artist,
+          album: track.album,
+          artwork: coverUrl ? [{ src: coverUrl, sizes: "512x512", type: "image/jpeg" }] : []
+        });
+      }
+    }
+
+    // =========================================================================
+    // VOLLBILD-PLAYER ("NOW PLAYING") ÖFFNEN / SCHLIESSEN
+    // =========================================================================
+    function openNowPlaying() {
+      const modal = document.getElementById("nowPlayingModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      syncNowPlayingModal();
+    }
+
+    function closeNowPlaying() {
+      const modal = document.getElementById("nowPlayingModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    function syncNowPlayingModal() {
+      const track = appState.queue[appState.currentIndex];
+      document.getElementById("npCrossfadeText").textContent = appState.crossfadeSec === 0 ? "Aus" : `${appState.crossfadeSec}s`;
+      document.getElementById("npSpeakerText").textContent = appState.speaker;
+
+      if (!track) return;
+      document.getElementById("npAlbumHeader").textContent = track.album || "DriveTune";
+      document.getElementById("npTitle").textContent = track.title;
+      document.getElementById("npArtist").textContent = track.artist;
+      document.getElementById("npQualityBadge").textContent = track.isFlac ? "FLAC Lossless" : track.ext.toUpperCase();
+      updatePlayerHeart();
+      updatePlayPauseUI();
+    }
+
+    function openCurrentTrackPlaylistModal() {
+      const track = appState.queue[appState.currentIndex];
+      if (track) openAddToPlaylistModal(track.id);
     }
 
     // =========================================================================
@@ -781,7 +1055,6 @@
         const dur = deck.duration || 0;
         updateProgressUI(cur, dur);
 
-        // 10-Sekunden Crossfade vor Titelende auslösen
         if (
           appState.crossfadeSec > 0 &&
           !crossfadeTriggered &&
@@ -850,7 +1123,16 @@
       if (!track) return;
 
       updatePlayerBar(track);
+      syncNowPlayingModal();
       updateMediaSession(track);
+
+      // Cover asynchron laden, ohne die Audio-Wiedergabe zu verzögern
+      applyCoverToUI(null, track);
+      resolveTrackCover(track).then((url) => {
+        if (appState.queue[appState.currentIndex]?.id === track.id) {
+          applyCoverToUI(url, track);
+        }
+      });
 
       try {
         showStatus(`Lade ${track.isFlac ? "FLAC Lossless" : track.ext.toUpperCase()}: ${track.title}...`, false);
@@ -858,7 +1140,6 @@
         hideStatus();
 
         if (useCrossfade && appState.crossfadeSec > 0 && !activeDeck.paused) {
-          // Crossfade zwischen activeDeck und standbyDeck
           if (standbyBlobUrl) URL.revokeObjectURL(standbyBlobUrl);
           standbyBlobUrl = blobUrl;
           standbyDeck.src = blobUrl;
@@ -974,19 +1255,29 @@
 
     function toggleShuffle() {
       appState.shuffle = !appState.shuffle;
-      const btn = document.getElementById("btnShuffle");
-      btn.classList.toggle("text-accent", appState.shuffle);
-      btn.classList.toggle("text-neutral-400", !appState.shuffle);
+      ["btnShuffle", "npBtnShuffle"].forEach((id) => {
+        const btn = document.getElementById(id);
+        if (btn) {
+          btn.classList.toggle("text-accent", appState.shuffle);
+          btn.classList.toggle("text-neutral-400", !appState.shuffle);
+        }
+      });
     }
 
     function cycleRepeat() {
       const order = ["none", "all", "one"];
       appState.repeat = order[(order.indexOf(appState.repeat) + 1) % order.length];
-      const btn = document.getElementById("btnRepeat");
-      const dot = document.getElementById("repeatOneDot");
-      btn.classList.toggle("text-accent", appState.repeat !== "none");
-      btn.classList.toggle("text-neutral-400", appState.repeat === "none");
-      dot.classList.toggle("hidden", appState.repeat !== "one");
+      ["btnRepeat", "npBtnRepeat"].forEach((id) => {
+        const btn = document.getElementById(id);
+        if (btn) {
+          btn.classList.toggle("text-accent", appState.repeat !== "none");
+          btn.classList.toggle("text-neutral-400", appState.repeat === "none");
+        }
+      });
+      ["repeatOneDot", "npRepeatOneDot"].forEach((id) => {
+        const dot = document.getElementById(id);
+        if (dot) dot.classList.toggle("hidden", appState.repeat !== "one");
+      });
     }
 
     function cycleCrossfade() {
@@ -997,8 +1288,11 @@
     }
 
     function updateCrossfadeUI() {
+      const text = appState.crossfadeSec === 0 ? "Aus" : `${appState.crossfadeSec}s`;
       const lbl = document.getElementById("djCrossfadeLabel");
-      if (lbl) lbl.textContent = appState.crossfadeSec === 0 ? "Aus" : `${appState.crossfadeSec}s`;
+      const npLbl = document.getElementById("npCrossfadeText");
+      if (lbl) lbl.textContent = text;
+      if (npLbl) npLbl.textContent = text;
     }
 
     function updateMediaSession(track) {
@@ -1040,6 +1334,7 @@
       appState.speaker = name;
       localStorage.setItem("dt_speaker", name);
       renderSpeakerOptions();
+      syncNowPlayingModal();
       document.getElementById("connectPopup").classList.add("hidden");
       showStatus(`Wiedergabeziel: ${name}`, false);
     }
@@ -1144,7 +1439,7 @@
     }
 
     // =========================================================================
-    // NAVIGATION & ANSICHTEN (HOME, SUCHE, BIBLIOTHEK, COLLECTION)
+    // NAVIGATION & ANSICHTEN (INCL. ALBEN & KÜNSTLER IN DER SUCHE)
     // =========================================================================
     function switchView(view) {
       appState.view = view;
@@ -1198,6 +1493,7 @@
       };
       appState.view = "collection";
       appState.visibleLimit = PAGE_SIZE;
+      document.getElementById("contentScroll").scrollTop = 0;
       renderCurrentView();
     }
 
@@ -1331,8 +1627,60 @@
             (t) =>
               t.title.toLowerCase().includes(query) ||
               t.artist.toLowerCase().includes(query) ||
-              t.album.toLowerCase().includes(query)
+              t.album.toLowerCase().includes(query) ||
+              (t.folder && t.folder.toLowerCase().includes(query))
           );
+        }
+
+        let matchingArtistsHtml = "";
+        let matchingAlbumsHtml = "";
+        if (query && filtered.length > 0) {
+          const artistMap = {};
+          const albumMap = {};
+          for (const t of filtered) {
+            if (t.artist && t.artist !== "Unbekannter Künstler") {
+              artistMap[t.artist] = (artistMap[t.artist] || 0) + 1;
+            }
+            if (t.album && t.album !== "Musik" && t.album !== "Google Drive") {
+              if (!albumMap[t.album]) albumMap[t.album] = { count: 0, artist: t.artist };
+              albumMap[t.album].count++;
+            }
+          }
+
+          const artists = Object.entries(artistMap).sort((a, b) => b[1] - a[1]).slice(0, 6);
+          const albums = Object.entries(albumMap).sort((a, b) => b[1].count - a[1].count).slice(0, 8);
+
+          if (artists.length > 0) {
+            matchingArtistsHtml = `
+              <div>
+                <h2 class="text-xs font-medium uppercase tracking-wider text-neutral-400 mb-2">Künstler</h2>
+                <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                  ${artists.map(([artist, count]) => `
+                    <button onclick="openArtistOrAlbum('artist', '${escapeAttr(artist)}')" class="bg-card hover:bg-hover border border-border/60 rounded-xl px-3.5 py-2.5 text-left shrink-0 transition">
+                      <p class="text-sm font-medium text-white">${escapeHtml(artist)}</p>
+                      <p class="text-[11px] text-neutral-400">${count} Titel</p>
+                    </button>
+                  `).join("")}
+                </div>
+              </div>
+            `;
+          }
+
+          if (albums.length > 0) {
+            matchingAlbumsHtml = `
+              <div>
+                <h2 class="text-xs font-medium uppercase tracking-wider text-neutral-400 mb-2">Alben & Ordner</h2>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  ${albums.map(([album, info]) => `
+                    <button onclick="openArtistOrAlbum('album', '${escapeAttr(album)}')" class="bg-card hover:bg-hover border border-border/60 rounded-xl p-3 text-left transition">
+                      <p class="text-xs sm:text-sm font-medium text-white truncate">${escapeHtml(album)}</p>
+                      <p class="text-[11px] text-neutral-400 truncate mt-0.5">${escapeHtml(info.artist)} • ${info.count} Titel</p>
+                    </button>
+                  `).join("")}
+                </div>
+              </div>
+            `;
+          }
         }
 
         const chips = [
@@ -1351,7 +1699,12 @@
               `).join("")}
               <span class="text-xs text-neutral-400 ml-auto shrink-0">${filtered.length.toLocaleString("de-DE")} Treffer</span>
             </div>
-            ${renderTrackList(filtered)}
+            ${matchingArtistsHtml}
+            ${matchingAlbumsHtml}
+            <div>
+              ${query && (matchingArtistsHtml || matchingAlbumsHtml) ? `<h2 class="text-xs font-medium uppercase tracking-wider text-neutral-400 mb-2">Titel</h2>` : ""}
+              ${renderTrackList(filtered)}
+            </div>
           </div>
         `;
       } else if (appState.view === "library") {
@@ -1442,7 +1795,7 @@
           <div class="space-y-4">
             <div class="flex items-center justify-between gap-3">
               <div class="min-w-0">
-                <button onclick="switchView('home')" class="text-xs text-neutral-400 hover:text-white mb-1">← Zurück</button>
+                <button onclick="switchView(document.getElementById('searchInput').value ? 'search' : 'home')" class="text-xs text-neutral-400 hover:text-white mb-1">← Zurück</button>
                 <h1 class="text-xl font-semibold text-white truncate">${escapeHtml(col.title)}</h1>
                 <p class="text-xs text-neutral-400">${escapeHtml(col.subtitle)}</p>
               </div>
@@ -1517,16 +1870,25 @@
 
     function updatePlayerHeart() {
       const current = appState.queue[appState.currentIndex];
-      const icon = document.getElementById("playerHeartIcon");
-      if (!icon) return;
       const fav = current && isFavorite(current.id);
-      icon.setAttribute("fill", fav ? "#1DB954" : "none");
-      icon.setAttribute("stroke", fav ? "#1DB954" : "currentColor");
+      ["playerHeartIcon", "npHeartIcon"].forEach((id) => {
+        const icon = document.getElementById(id);
+        if (icon) {
+          icon.setAttribute("fill", fav ? "#1DB954" : "none");
+          icon.setAttribute("stroke", fav ? "#1DB954" : "currentColor");
+        }
+      });
     }
 
     function updatePlayPauseUI() {
-      document.getElementById("iconPlay").classList.toggle("hidden", appState.isPlaying);
-      document.getElementById("iconPause").classList.toggle("hidden", !appState.isPlaying);
+      ["iconPlay", "npIconPlay"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle("hidden", appState.isPlaying);
+      });
+      ["iconPause", "npIconPause"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle("hidden", !appState.isPlaying);
+      });
     }
 
     function updateProgressUI(cur, dur) {
@@ -1534,15 +1896,15 @@
       const fmtCur = formatTime(cur);
       const fmtDur = formatTime(dur);
 
-      ["seekBar", "seekBarMob"].forEach((id) => {
+      ["seekBar", "seekBarMob", "npSeekBar"].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.value = pct;
       });
-      ["timeCurrent", "timeCurrentMob"].forEach((id) => {
+      ["timeCurrent", "timeCurrentMob", "npTimeCurrent"].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.textContent = fmtCur;
       });
-      ["timeTotal", "timeTotalMob"].forEach((id) => {
+      ["timeTotal", "timeTotalMob", "npTimeTotal"].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.textContent = fmtDur;
       });
@@ -1618,6 +1980,7 @@
 
       updateCrossfadeUI();
       renderSpeakerOptions();
+      syncNowPlayingModal();
       initGoogleIdentity();
       closeModal("settingsModal");
 
