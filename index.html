@@ -170,7 +170,7 @@
             id="searchInput"
             onfocus="if(appState.view !== 'search') switchView('search')"
             oninput="handleSearchInput()"
-            placeholder="Künstler, Album oder Lied live suchen..."
+            placeholder="Was möchtest du hören?"
             class="w-full pl-9 pr-7 py-1.5 sm:py-2 rounded-full bg-card hover:bg-hover focus:bg-hover border border-transparent focus:border-neutral-600 text-xs sm:text-sm font-normal text-white placeholder-neutral-400 focus:outline-none transition"
           />
           <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white text-xs">✕</button>
@@ -532,7 +532,7 @@
       currentFolderContent: { folders: [], tracks: [] },
       loadingFolder: false,
 
-      // Spotify-Künstlerseite (Klick auf Künstler -> Alle Alben + Top-Songs)
+      // Spotify-Künstlerseite
       artistPage: {
         name: "",
         folderId: null,
@@ -541,7 +541,7 @@
         loading: false
       },
 
-      // Live-Suche (Künstler-Karten + Songs)
+      // Live-Suche
       liveSearchResults: [],
       liveSearchFolders: [],
       matchedArtists: [],
@@ -952,18 +952,16 @@
     }
 
     // =========================================================================
-    // 2. SPOTIFY-KÜNSTLERSEITE & LIVE-SUCHE (KÜNSTLER ANKLICKEN -> ALLE ALBEN)
+    // 2. SPOTIFY-KÜNSTLERSEITE & LIVE-SUCHE
     // =========================================================================
     function isFuzzyArtistMatch(candidate, query) {
       const c = String(candidate || "").toLowerCase().trim();
       const q = String(query || "").toLowerCase().trim();
       if (!c || !q) return false;
       if (c === q || c.includes(q) || q.includes(c)) return true;
-      // Toleriert z. B. "toxett" -> "roxette" oder "roxett" -> "roxette"
       if (q.length >= 4) {
         const stem = q.slice(0, -1);
         if (c.startsWith(stem) || c.includes(stem)) return true;
-        // Toleriert 1 abweichenden Buchstaben bei gleicher Wortlänge (z. B. toxett / roxett)
         if (Math.abs(c.length - q.length) <= 2 && c.slice(1, 5) === q.slice(1, 5)) return true;
       }
       return false;
@@ -1004,7 +1002,6 @@
       }
     }
 
-    // Öffnet die Spotify-Künstlerseite (Künstler-Header + ALLE Alben als Cover-Kacheln + Lieder)
     async function openSpotifyArtistPage(artistName, artistFolderId = null) {
       appState.previousView = appState.view === "artist" ? "search" : appState.view;
       appState.view = "artist";
@@ -1030,7 +1027,6 @@
         const artistTracksMap = new Map();
         const aLower = artistName.toLowerCase();
 
-        // 1. Falls kein Künstler-Ordner übergeben wurde, in rootFolders oder Google Drive danach suchen
         let resolvedFolderId = artistFolderId;
         if (!resolvedFolderId) {
           const rootMatch = appState.rootFolders.find((f) => isFuzzyArtistMatch(f.name, artistName));
@@ -1044,7 +1040,6 @@
               const exactFolder = fData.files.find((f) => f.name.toLowerCase() === aLower) || fData.files.find((f) => !f.name.includes(" - ") && isFuzzyArtistMatch(f.name, artistName));
               if (exactFolder) resolvedFolderId = exactFolder.id;
 
-              // Alle Ordner, die "Künstler - Album" heißen, direkt als Alben aufnehmen
               for (const f of fData.files) {
                 if (f.id !== resolvedFolderId && isFuzzyArtistMatch(f.name, artistName)) {
                   albumMap.set(f.id, {
@@ -1060,7 +1055,6 @@
           }
         }
 
-        // 2. Alle Unterordner (Alben) direkt aus dem Künstler-Ordner laden (z. B. alle Alben unter "DJ BoBo" oder "Roxette")
         if (resolvedFolderId) {
           appState.artistPage.folderId = resolvedFolderId;
           const subItems = await fetchSingleFolderItems(resolvedFolderId, artistName);
@@ -1079,7 +1073,6 @@
           }
         }
 
-        // 3. Zusätzlich alle Lieder des Künstlers laden (für die Tracklist unten & falls Alben nur über Lied-Ordner existieren)
         const escapedArtist = artistName.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
         const tUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(`name contains '${escapedArtist}' and (name contains '.mp3' or name contains '.flac' or name contains '.wav' or name contains '.m4a' or name contains '.aac' or name contains '.ogg') and trashed = false`)}&fields=${encodeURIComponent("files(id, name, mimeType, size, parents)")}&pageSize=300&${DRIVE_PARAMS}`;
         const tData = await fetchDriveApi(tUrl);
@@ -1095,7 +1088,6 @@
         for (const t of [...appState.allTracks, ...liveTracks]) {
           if (isFuzzyArtistMatch(t.artist, artistName) || t.title.toLowerCase().includes(aLower)) {
             artistTracksMap.set(t.id, t);
-            // Falls kein eigener Künstler-Hauptordner existiert, Album-Ordner übernehmen, die den Künstlernamen tragen
             if (t.parentId && t.parentId !== resolvedFolderId && !albumMap.has(t.parentId)) {
               const albTitle = folderNameCache.get(t.parentId) || t.album;
               if (albTitle && isFuzzyArtistMatch(albTitle, artistName) && albTitle.toLowerCase() !== aLower) {
@@ -1179,17 +1171,14 @@
           return { id: f.id, name: f.name, parents: f.parents || [] };
         });
 
-        // Passende KÜNSTLER sammeln (wie bei Spotify ganz oben in der Suche!)
         const artistMap = new Map();
 
-        // 1. Aus Hauptordnern (z. B. "DJ BoBo", "Roxette")
         for (const f of appState.rootFolders) {
           if (isFuzzyArtistMatch(f.name, query)) {
             artistMap.set(f.name.toLowerCase(), { name: f.name, folderId: f.id });
           }
         }
 
-        // 2. Aus gefundenen Drive-Ordnern ohne " - " (reine Künstlerordner)
         for (const f of foundFolders) {
           if (!f.name.includes(" - ") && isFuzzyArtistMatch(f.name, query)) {
             const key = f.name.toLowerCase();
@@ -1199,7 +1188,6 @@
           }
         }
 
-        // 3. Aus den erkannten Künstlernamen der gefundenen Lieder
         for (const t of [...appState.allTracks, ...results]) {
           if (t.artist && t.artist !== "Unbekannter Künstler" && isFuzzyArtistMatch(t.artist, query)) {
             const key = t.artist.toLowerCase();
@@ -1388,7 +1376,7 @@
     }
 
     // =========================================================================
-    // ALBUM- & KÜNSTLER-COVER LADEN
+    // ALBUM- & KÜNSTLER-COVER LADEN (BEREINIGT DOPPELTE KÜNSTLER-NAMEN)
     // =========================================================================
     async function resolveAlbumCoverByQuery(artist, albumName, coverFileId = null) {
       const cacheKey = coverFileId || `card|${artist}|${albumName}`;
@@ -1412,16 +1400,25 @@
       }
 
       try {
-        const cleanAlbum = String(albumName || "")
+        let cleanAlbum = String(albumName || "")
           .replace(/^\[\d{4}\]\s*/, "")
           .replace(/^\(\d{4}\)\s*/, "")
           .replace(/^\d{4}\s*-\s*/, "")
           .replace(/\(\d{4}\)/, "")
           .trim();
+
+        // Wenn der Ordner "Scooter - 20 Years" heißt, "Scooter - " entfernen, damit der Künstler nicht doppelt gesucht wird
+        if (artist && cleanAlbum.toLowerCase().startsWith(artist.toLowerCase() + " - ")) {
+          cleanAlbum = cleanAlbum.slice(artist.length + 3).trim();
+        }
+
+        const isArtistOnly = !cleanAlbum || cleanAlbum.toLowerCase() === String(artist || "").toLowerCase();
         const query = artist && artist !== "Unbekannter Künstler" && artist !== "Künstler"
-          ? `${artist} ${cleanAlbum}`
+          ? (isArtistOnly ? artist : `${artist} ${cleanAlbum}`)
           : cleanAlbum;
-        const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&limit=1`);
+
+        const entity = isArtistOnly ? "album" : "album";
+        const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=${entity}&limit=1`);
         if (res.ok) {
           const json = await res.json();
           if (json.results && json.results[0]?.artworkUrl100) {
@@ -2054,7 +2051,7 @@
     }
 
     // =========================================================================
-    // NAVIGATION & ANSICHTEN (SPOTIFY-KÜNSTLERSEITE + ALBEN + SUCHE)
+    // NAVIGATION & ANSICHTEN (SPOTIFY-LOOK)
     // =========================================================================
     function switchView(view) {
       appState.view = view;
@@ -2172,7 +2169,7 @@
 
       const subtitle = album.tracks && album.tracks.length > 0
         ? `${escapeHtml(album.artist)} • ${album.tracks.length} Titel`
-        : escapeHtml(album.artist || "Album öffnen");
+        : escapeHtml(album.artist || "Album");
 
       return `
         <button onclick="${clickHandler}" data-album-cover-query="${escapeAttr(album.title)}" data-album-artist="${escapeAttr(album.artist)}" data-album-cover-id="${escapeAttr(album.coverFileId || "")}" class="group bg-card hover:bg-hover border border-border/50 rounded-xl p-3 text-left flex flex-col gap-2.5 transition">
@@ -2194,7 +2191,7 @@
       const container = document.getElementById("viewContainer");
       if (!container) return;
 
-      // 0. SPOTIFY-KÜNSTLERSEITE (WENN MAN AUF EINEN KÜNSTLER KLICKT -> ALLE ALBEN + LIEDER)
+      // 0. SPOTIFY-KÜNSTLERSEITE
       if (appState.view === "artist") {
         const ap = appState.artistPage;
         container.innerHTML = `
@@ -2254,7 +2251,7 @@
         return;
       }
 
-      // 1. LIVE-ORDNER-ANSICHT (ALBUM GEÖFFNET -> ZEIGT ALLE LIEDER)
+      // 1. LIVE-ORDNER-ANSICHT
       if (appState.view === "folder") {
         const currentFolder = appState.folderStack[appState.folderStack.length - 1];
         const parentArtist = appState.folderStack.length >= 1 ? appState.folderStack[appState.folderStack.length - 1].name : "";
@@ -2395,7 +2392,7 @@
           </div>
         `;
       } else if (appState.view === "search") {
-        // 3. SPOTIFY-SUCHE (OBEN KÜNSTLER-KARTEN -> KLICK ÖFFNET ALLE ALBEN, DARUNTER SONGS)
+        // 3. SPOTIFY-SUCHE (KÜNSTLER-TREFFER GENAU WIE BEI SPOTIFY: NAME + "KÜNSTLER")
         const query = (document.getElementById("searchInput")?.value || "").trim();
         const qLower = query.toLowerCase();
 
@@ -2418,7 +2415,6 @@
         if (appState.searchFilter === "flac") filtered = filtered.filter((t) => t.isFlac);
         if (appState.searchFilter === "mp3") filtered = filtered.filter((t) => !t.isFlac);
 
-        // Sofortige lokale Künstler-Treffer auch schon während des Tippens anzeigen
         const artistCardMap = new Map();
         for (const a of appState.matchedArtists) {
           artistCardMap.set(a.name.toLowerCase(), a);
@@ -2430,7 +2426,7 @@
             }
           }
         }
-        const artistCards = Array.from(artistCardMap.values()).slice(0, 8);
+        const artistCards = Array.from(artistCardMap.values()).slice(0, 6);
 
         const chips = [
           { id: "all", label: "Alle" },
@@ -2439,7 +2435,7 @@
         ];
 
         container.innerHTML = `
-          <div class="space-y-5">
+          <div class="space-y-4">
             <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
               ${chips.map((c) => `
                 <button onclick="setSearchFilter('${c.id}')" class="px-3 py-1.5 rounded-full text-xs font-medium transition shrink-0 ${appState.searchFilter === c.id ? "bg-accent text-black" : "bg-card text-neutral-300 hover:bg-hover"}">
@@ -2447,36 +2443,33 @@
                 </button>
               `).join("")}
               <span class="text-xs text-neutral-400 ml-auto shrink-0">
-                ${appState.isSearchingLive ? "Suche Künstler & Lieder..." : `${artistCards.length} Künstler • ${filtered.length.toLocaleString("de-DE")} Titel`}
+                ${appState.isSearchingLive ? "Suche..." : `${filtered.length.toLocaleString("de-DE")} Titel`}
               </span>
             </div>
 
             ${artistCards.length > 0 ? `
-              <div>
-                <h2 class="text-base font-bold text-white mb-3">Künstler (antippen für alle Alben)</h2>
-                <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
-                  ${artistCards.map((art) => `
-                    <button onclick="openSpotifyArtistPage('${escapeAttr(art.name)}', ${art.folderId ? `'${art.folderId}'` : "null"})" data-album-cover-query="${escapeAttr(art.name)}" data-album-artist="${escapeAttr(art.name)}" class="group bg-card hover:bg-hover border border-border/60 rounded-xl p-4 text-center flex flex-col items-center gap-2.5 transition">
-                      <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-bg border border-border overflow-hidden flex items-center justify-center relative shadow-md">
-                        <div class="album-cover-fallback text-accent text-xl font-bold">
-                          ${escapeHtml(art.name.slice(0, 2).toUpperCase())}
-                        </div>
-                        <img src="" alt="" class="hidden w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+              <div class="space-y-1">
+                ${artistCards.map((art) => `
+                  <button onclick="openSpotifyArtistPage('${escapeAttr(art.name)}', ${art.folderId ? `'${art.folderId}'` : "null"})" data-album-cover-query="${escapeAttr(art.name)}" data-album-artist="${escapeAttr(art.name)}" class="w-full flex items-center gap-3.5 px-2.5 py-2 rounded-xl hover:bg-hover text-left transition">
+                    <div class="w-12 h-12 rounded-full bg-card border border-border/60 overflow-hidden flex items-center justify-center shrink-0">
+                      <div class="album-cover-fallback text-accent text-sm font-bold">
+                        ${escapeHtml(art.name.slice(0, 2).toUpperCase())}
                       </div>
-                      <div class="min-w-0 w-full">
-                        <p class="text-sm font-semibold text-white truncate">${escapeHtml(art.name)}</p>
-                        <p class="text-[11px] text-neutral-400 mt-0.5">Künstler • Alben ansehen</p>
-                      </div>
-                    </button>
-                  `).join("")}
-                </div>
+                      <img src="" alt="" class="hidden w-full h-full object-cover" />
+                    </div>
+                    <div class="min-w-0 flex-1">
+                      <p class="text-sm sm:text-base font-medium text-white truncate">${escapeHtml(art.name)}</p>
+                      <p class="text-xs text-neutral-400">Künstler</p>
+                    </div>
+                  </button>
+                `).join("")}
               </div>
             ` : ""}
 
             <div>
-              ${filtered.length > 0 ? `<h2 class="text-base font-bold text-white mb-2.5">Songs</h2>` : ""}
+              ${filtered.length > 0 ? `<h2 class="text-sm font-semibold text-white mb-2">Songs</h2>` : ""}
               ${query.length < 2 && filtered.length === 0
-                ? `<p class="text-xs text-neutral-400 py-8 text-center">Gib oben einen Künstler (z. B. „DJ BoBo“ oder „Roxette“) ein – tippe dann auf den Künstler, um alle seine Alben zu sehen.</p>`
+                ? `<p class="text-xs text-neutral-400 py-8 text-center">Suche nach Künstlern, Alben oder Lieblingssongs in deinem Google Drive.</p>`
                 : renderTrackList(filtered)}
             </div>
           </div>
