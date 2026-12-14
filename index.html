@@ -504,6 +504,7 @@
     const DRIVE_PARAMS = "supportsAllDrives=true&includeItemsFromAllDrives=true";
     const SCOPES = "https://www.googleapis.com/auth/drive.readonly";
     const PAGE_SIZE = 100;
+    const PRELOAD_BUFFER_SEC = 5; // Lädt nächsten Song (Crossfade + 5s) vorher im Hintergrund
 
     const appState = {
       view: "home",
@@ -524,14 +525,15 @@
       abortScan: false,
       wakeLock: null,
 
-      // Live-Ordner-Navigation (Künstler -> Alben -> Titel ohne Vorab-Scan)
+      // Live-Ordner-Navigation (Künstler -> Alben -> Titel)
       folderStack: [],
       rootFolders: JSON.parse(localStorage.getItem("dt_root_folders") || "[]"),
       currentFolderContent: { folders: [], tracks: [] },
       loadingFolder: false,
 
-      // Live-Suche direkt über Google Drive API
+      // Live-Suche (Alben-Kacheln + Einzelsongs)
       liveSearchResults: [],
+      liveSearchFolders: [],
       isSearchingLive: false,
       searchDebounceTimer: null,
 
@@ -553,6 +555,7 @@
 
     const trackMap = new Map();
     const coverCache = new Map();
+    const folderNameCache = new Map();
     const deckA = new Audio();
     const deckB = new Audio();
     deckA.crossOrigin = "anonymous";
@@ -561,11 +564,17 @@
     let standbyDeck = deckB;
     let activeBlobUrl = null;
     let standbyBlobUrl = null;
+
+    // Preload- & Crossfade-Zustand für punktgenauen Start
+    let preloadTriggered = false;
+    let preloadedTrackId = null;
+    let preloadedNextIndex = -1;
+    let isStandbyReady = false;
     let crossfadeTriggered = false;
     let fadeInterval = null;
 
     // =========================================================================
-    // SCREEN WAKE LOCK (HÄLT DISPLAY BEI AKTIVEM SCAN WACH)
+    // SCREEN WAKE LOCK
     // =========================================================================
     async function requestWakeLock() {
       try {
@@ -588,7 +597,7 @@
     }
 
     // =========================================================================
-    // INDEXEDDB CACHE (INKREMENTELLES SPEICHERN OHNE DATENVERLUST)
+    // INDEXEDDB CACHE
     // =========================================================================
     const DB_NAME = "DriveTuneDB_v2";
     const STORE_NAME = "tracks";
@@ -650,6 +659,7 @@
       localStorage.removeItem("dt_scan_queue");
       localStorage.removeItem("dt_scan_visited");
       trackMap.clear();
+      folderNameCache.clear();
       appState.allTracks = [];
       appState.rootFolders = [];
       appState.folderStack = [];
@@ -661,7 +671,7 @@
     }
 
     // =========================================================================
-    // INITIALISIERUNG & AUTOMATISCHER GOOGLE-LOGIN
+    // INITIALISIERUNG & GOOGLE LOGIN
     // =========================================================================
     window.addEventListener("DOMContentLoaded", async () => {
       updateCrossfadeUI();
@@ -786,7 +796,7 @@
     }
 
     // =========================================================================
-    // 1. BLITZSCHNELLES LIVE-ORDNER-LADEN (KÜNSTLER -> ALBEN -> LIEDER)
+    // 1. LIVE-ORDNER-LADEN (KÜNSTLER -> ALBEN -> LIEDER)
     // =========================================================================
     async function loadRootFolders() {
       if (!hasValidToken()) {
@@ -811,6 +821,7 @@
 
         const { folders, tracks } = await fetchSingleFolderItems(targetId, "Musik");
         appState.rootFolders = folders;
+        for (const f of folders) folderNameCache.set(f.id, f.name);
         localStorage.setItem("dt_root_folders", JSON.stringify(folders));
 
         if (tracks.length > 0) {
@@ -853,6 +864,7 @@
       try {
         const { folders, tracks } = await fetchSingleFolderItems(folderId, fullPath);
         appState.currentFolderContent = { folders, tracks };
+        for (const f of folders) folderNameCache.set(f.id, f.name);
         if (tracks.length > 0) {
           await upsertCachedTracks(tracks);
           updateSidebarCounters();
@@ -862,6 +874,7 @@
       } finally {
         appState.loadingFolder = false;
         renderCurrentView();
+        hydrateVisibleAlbumCovers();
       }
     }
 
@@ -872,7 +885,7 @@
         openDriveFolder(prev.id, prev.name, false);
       } else {
         appState.folderStack = [];
-        switchView("home");
+        switchView(document.getElementById("searchInput")?.value.trim() ? "search" : "home");
       }
     }
 
@@ -884,7 +897,7 @@
 
       do {
         const q = encodeURIComponent(`'${folderId}' in parents and trashed = false`);
-        const fields = encodeURIComponent("nextPageToken, files(id, name, mimeType, size, shortcutDetails)");
+        const fields = encodeURIComponent("nextPageToken, files(id, name, mimeType, size, shortcutDetails, parents)");
         const url = `https://www.googleapis.com/drive/v3/files?q=${q}&fields=${fields}&pageSize=1000&orderBy=name&${DRIVE_PARAMS}${pageToken ? `&pageToken=${pageToken}` : ""}`;
 
         const data = await fetchDriveApi(url);
@@ -899,7 +912,8 @@
                   id: file.shortcutDetails.targetId,
                   name: file.name,
                   mimeType: tMime,
-                  size: file.size
+                  size: file.size,
+                  parents: [folderId]
                 }, folderPath);
                 if (track) tracks.push(track);
               }
@@ -910,7 +924,7 @@
                 folderCoverId = file.id;
               }
             } else {
-              const track = mapDriveFileToTrack(file, folderPath);
+              const track = mapDriveFileToTrack(file, folderPath, folderId);
               if (track) tracks.push(track);
             }
           }
@@ -927,11 +941,41 @@
     }
 
     // =========================================================================
-    // 2. LIVE-SUCHE DIREKT ÜBER GOOGLE DRIVE (OHNE VORAB-EINLESEN)
+    // 2. SPOTIFY-LIVE-SUCHE (ALBEN MIT COVER + EINZELSONGS)
     // =========================================================================
+    async function resolveParentFolderNames(tracks) {
+      const missingIds = new Set();
+      for (const t of tracks) {
+        if (t.parentId && !folderNameCache.has(t.parentId)) {
+          missingIds.add(t.parentId);
+        }
+      }
+      const idsToFetch = Array.from(missingIds).slice(0, 20);
+      await Promise.all(idsToFetch.map(async (pid) => {
+        try {
+          const info = await fetchDriveApi(
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(pid)}?fields=id,name&${DRIVE_PARAMS}`
+          );
+          if (info && info.name) {
+            folderNameCache.set(pid, info.name);
+          }
+        } catch {}
+      }));
+
+      for (const t of tracks) {
+        if (t.parentId && folderNameCache.has(t.parentId)) {
+          const resolvedName = folderNameCache.get(t.parentId);
+          if (resolvedName && !["musik", "sampler", "ganze alben", "charts"].includes(resolvedName.toLowerCase())) {
+            t.album = resolvedName;
+          }
+        }
+      }
+    }
+
     async function searchDriveLive(query) {
       if (!query || query.length < 2) {
         appState.liveSearchResults = [];
+        appState.liveSearchFolders = [];
         appState.isSearchingLive = false;
         renderCurrentView();
         return;
@@ -943,21 +987,37 @@
 
       try {
         const escapedQ = query.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-        const q = encodeURIComponent(
+        const trackQ = encodeURIComponent(
           `name contains '${escapedQ}' and (name contains '.mp3' or name contains '.flac' or name contains '.wav' or name contains '.m4a' or name contains '.aac' or name contains '.ogg') and trashed = false`
         );
-        const fields = encodeURIComponent("files(id, name, mimeType, size, parents)");
-        const url = `https://www.googleapis.com/drive/v3/files?q=${q}&fields=${fields}&pageSize=150&${DRIVE_PARAMS}`;
+        const folderQ = encodeURIComponent(
+          `name contains '${escapedQ}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`
+        );
 
-        const data = await fetchDriveApi(url);
+        const [trackData, folderData] = await Promise.all([
+          fetchDriveApi(`https://www.googleapis.com/drive/v3/files?q=${trackQ}&fields=${encodeURIComponent("files(id, name, mimeType, size, parents)")}&pageSize=200&${DRIVE_PARAMS}`),
+          fetchDriveApi(`https://www.googleapis.com/drive/v3/files?q=${folderQ}&fields=${encodeURIComponent("files(id, name, parents)")}&pageSize=50&${DRIVE_PARAMS}`)
+        ]);
+
         const results = [];
-        if (data.files) {
-          for (const f of data.files) {
-            const track = mapDriveFileToTrack(f, "Google Drive Suche");
+        if (trackData.files) {
+          for (const f of trackData.files) {
+            const track = mapDriveFileToTrack(f, "Google Drive Suche", f.parents?.[0] || null);
             if (track) results.push(track);
           }
         }
+
+        // Album-Ordnernamen für gefundene Lieder auflösen
+        await resolveParentFolderNames(results);
+
+        const foundFolders = (folderData.files || []).map((f) => {
+          folderNameCache.set(f.id, f.name);
+          return { id: f.id, name: f.name };
+        });
+
         appState.liveSearchResults = results;
+        appState.liveSearchFolders = foundFolders;
+
         if (results.length > 0) {
           await upsertCachedTracks(results);
           updateSidebarCounters();
@@ -967,6 +1027,7 @@
       } finally {
         appState.isSearchingLive = false;
         renderCurrentView();
+        hydrateVisibleAlbumCovers();
       }
     }
 
@@ -1029,7 +1090,6 @@
             updateSidebarCounters();
           }
 
-          // Fortschritt nach jedem Ordner sofort sichern!
           localStorage.setItem("dt_scan_queue", JSON.stringify(queue));
           localStorage.setItem("dt_scan_visited", JSON.stringify(Array.from(visited)));
         }
@@ -1058,7 +1118,7 @@
         appState.tokenExpiresAt = 0;
         localStorage.removeItem("dt_access_token");
         updateAuthUI(false);
-        throw new Error("Sitzung abgelaufen – bitte kurz auf Verbinden tippen (Fortschritt bleibt erhalten).");
+        throw new Error("Sitzung abgelaufen – bitte kurz auf Verbinden tippen.");
       }
       if (!res.ok) {
         let msg = `HTTP ${res.status}`;
@@ -1071,7 +1131,7 @@
       return res.json();
     }
 
-    function mapDriveFileToTrack(file, folderPath) {
+    function mapDriveFileToTrack(file, folderPath, explicitParentId = null) {
       const name = file.name || "";
       const extMatch = name.match(/\.([a-z0-9]{2,5})$/i);
       const ext = extMatch ? extMatch[1].toLowerCase() : "";
@@ -1102,7 +1162,8 @@
       }
 
       const folderParts = folderPath.split(" / ").map((p) => p.trim()).filter(Boolean);
-      const album = folderParts[folderParts.length - 1] || "Google Drive";
+      const parentId = explicitParentId || (file.parents && file.parents[0]) || null;
+      const album = (parentId && folderNameCache.get(parentId)) || folderParts[folderParts.length - 1] || "Google Drive";
 
       if (!artist) {
         if (folderParts.length >= 2 && !["musik", "sampler", "ganze alben", "charts", "künstler", "google drive suche"].includes(folderParts[folderParts.length - 2].toLowerCase())) {
@@ -1117,6 +1178,7 @@
       const isFlac = ext === "flac" || ext === "wav";
       return {
         id: file.id,
+        parentId,
         coverFileId: null,
         name,
         title: title || baseName,
@@ -1131,19 +1193,18 @@
     }
 
     // =========================================================================
-    // ALBUM-COVER LADEN
+    // ALBUM-COVER LADEN (FÜR PLAYER & ALBUM-KACHELN)
     // =========================================================================
-    async function resolveTrackCover(track) {
-      if (!track) return null;
-      const cacheKey = track.coverFileId || `${track.artist}|${track.album}|${track.title}`;
+    async function resolveAlbumCoverByQuery(artist, albumName, coverFileId = null) {
+      const cacheKey = coverFileId || `card|${artist}|${albumName}`;
       if (coverCache.has(cacheKey)) {
         return coverCache.get(cacheKey);
       }
 
-      if (track.coverFileId && hasValidToken()) {
+      if (coverFileId && hasValidToken()) {
         try {
           const res = await fetch(
-            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(track.coverFileId)}?alt=media&${DRIVE_PARAMS}`,
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(coverFileId)}?alt=media&${DRIVE_PARAMS}`,
             { headers: { Authorization: `Bearer ${appState.accessToken}` } }
           );
           if (res.ok) {
@@ -1156,10 +1217,10 @@
       }
 
       try {
-        const cleanAlbum = track.album.replace(/^\[\d{4}\]\s*/, "").replace(/\(\d{4}\)/, "").trim();
-        const query = track.artist !== "Unbekannter Künstler"
-          ? `${track.artist} ${cleanAlbum !== "Musik" && cleanAlbum !== "Google Drive Suche" ? cleanAlbum : track.title}`
-          : track.title;
+        const cleanAlbum = String(albumName || "").replace(/^\[\d{4}\]\s*/, "").replace(/\(\d{4}\)/, "").trim();
+        const query = artist && artist !== "Unbekannter Künstler"
+          ? `${artist} ${cleanAlbum}`
+          : cleanAlbum;
         const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&limit=1`);
         if (res.ok) {
           const json = await res.json();
@@ -1173,6 +1234,32 @@
 
       coverCache.set(cacheKey, null);
       return null;
+    }
+
+    async function resolveTrackCover(track) {
+      if (!track) return null;
+      const cleanAlbum = track.album.replace(/^\[\d{4}\]\s*/, "").replace(/\(\d{4}\)/, "").trim();
+      const target = cleanAlbum !== "Musik" && cleanAlbum !== "Google Drive Suche" ? cleanAlbum : track.title;
+      return resolveAlbumCoverByQuery(track.artist, target, track.coverFileId);
+    }
+
+    function hydrateVisibleAlbumCovers() {
+      const cards = document.querySelectorAll("[data-album-cover-query]");
+      cards.forEach(async (el) => {
+        const artist = el.getAttribute("data-album-artist") || "";
+        const album = el.getAttribute("data-album-cover-query") || "";
+        const coverId = el.getAttribute("data-album-cover-id") || null;
+        const url = await resolveAlbumCoverByQuery(artist, album, coverId);
+        if (url && el.isConnected) {
+          const img = el.querySelector("img");
+          const fb = el.querySelector(".album-cover-fallback");
+          if (img) {
+            img.src = url;
+            img.classList.remove("hidden");
+          }
+          if (fb) fb.classList.add("hidden");
+        }
+      });
     }
 
     function applyCoverToUI(coverUrl, track) {
@@ -1213,7 +1300,7 @@
     }
 
     // =========================================================================
-    // VOLLBILD-PLAYER ("NOW PLAYING") ÖFFNEN / SCHLIESSEN
+    // VOLLBILD-PLAYER ("NOW PLAYING")
     // =========================================================================
     function openNowPlaying() {
       const modal = document.getElementById("nowPlayingModal");
@@ -1248,8 +1335,115 @@
     }
 
     // =========================================================================
-    // AUDIO-WIEDERGABE & 10-SEKUNDEN DJ-CROSSFADE
+    // PUNKTGENAUER DJ-CROSSFADE MIT VORLADEN (CROSSFADE + 5 SEKUNDEN)
     // =========================================================================
+    function getNextQueueIndex() {
+      if (appState.queue.length === 0) return -1;
+      if (appState.shuffle && appState.queue.length > 1) {
+        return Math.floor(Math.random() * appState.queue.length);
+      }
+      const nextIdx = appState.currentIndex + 1;
+      if (nextIdx >= appState.queue.length) {
+        return appState.repeat === "all" ? 0 : -1;
+      }
+      return nextIdx;
+    }
+
+    function resetPreloadState() {
+      preloadTriggered = false;
+      preloadedTrackId = null;
+      preloadedNextIndex = -1;
+      isStandbyReady = false;
+    }
+
+    async function preloadNextTrack() {
+      if (preloadTriggered || appState.repeat === "one") return;
+      const nextIdx = getNextQueueIndex();
+      if (nextIdx < 0) return;
+      const nextTrackObj = appState.queue[nextIdx];
+      if (!nextTrackObj) return;
+
+      preloadTriggered = true;
+      preloadedNextIndex = nextIdx;
+      preloadedTrackId = nextTrackObj.id;
+      isStandbyReady = false;
+
+      try {
+        const blobUrl = await fetchTrackBlobUrl(nextTrackObj, true);
+        // Prüfen, ob während des Downloads nicht manuell geskippt wurde
+        if (preloadedTrackId !== nextTrackObj.id) {
+          URL.revokeObjectURL(blobUrl);
+          return;
+        }
+        if (standbyBlobUrl) URL.revokeObjectURL(standbyBlobUrl);
+        standbyBlobUrl = blobUrl;
+        standbyDeck.src = blobUrl;
+        standbyDeck.volume = 0;
+        standbyDeck.preload = "auto";
+        standbyDeck.load();
+        isStandbyReady = true;
+      } catch (e) {
+        console.warn("Preload übersprungen:", e);
+        preloadTriggered = false;
+      }
+    }
+
+    function executeInstantCrossfade() {
+      if (!isStandbyReady || preloadedNextIndex < 0) return false;
+
+      const nextIdx = preloadedNextIndex;
+      const track = appState.queue[nextIdx];
+      if (!track) return false;
+
+      appState.currentIndex = nextIdx;
+      updatePlayerBar(track);
+      syncNowPlayingModal();
+      updateMediaSession(track);
+
+      applyCoverToUI(null, track);
+      resolveTrackCover(track).then((url) => {
+        if (appState.queue[appState.currentIndex]?.id === track.id) {
+          applyCoverToUI(url, track);
+        }
+      });
+
+      standbyDeck.volume = 0;
+      standbyDeck.play().catch(() => {});
+
+      const oldDeck = activeDeck;
+      const newDeck = standbyDeck;
+      const oldUrl = activeBlobUrl;
+
+      activeDeck = newDeck;
+      standbyDeck = oldDeck;
+      activeBlobUrl = standbyBlobUrl;
+      standbyBlobUrl = null;
+
+      resetPreloadState();
+      crossfadeTriggered = false;
+
+      const targetVol = appState.muted ? 0 : appState.volume;
+      const steps = 30;
+      const stepMs = (appState.crossfadeSec * 1000) / steps;
+      let step = 0;
+
+      if (fadeInterval) clearInterval(fadeInterval);
+      fadeInterval = setInterval(() => {
+        step++;
+        const ratio = Math.min(1, step / steps);
+        newDeck.volume = targetVol * ratio;
+        oldDeck.volume = Math.max(0, targetVol * (1 - ratio));
+        if (step >= steps) {
+          clearInterval(fadeInterval);
+          oldDeck.pause();
+          oldDeck.src = "";
+          if (oldUrl) URL.revokeObjectURL(oldUrl);
+        }
+      }, stepMs);
+
+      return true;
+    }
+
     function setupDeckEvents(deck) {
       deck.addEventListener("timeupdate", () => {
         if (deck !== activeDeck) return;
@@ -1257,15 +1451,27 @@
         const dur = deck.duration || 0;
         updateProgressUI(cur, dur);
 
-        if (
-          appState.crossfadeSec > 0 &&
-          !crossfadeTriggered &&
-          dur > appState.crossfadeSec + 3 &&
-          dur - cur <= appState.crossfadeSec &&
-          appState.repeat !== "one"
-        ) {
-          crossfadeTriggered = true;
-          nextTrack(true);
+        if (appState.crossfadeSec > 0 && dur > appState.crossfadeSec + 3 && appState.repeat !== "one") {
+          const remaining = dur - cur;
+          const preloadStart = appState.crossfadeSec + PRELOAD_BUFFER_SEC; // z.B. 10s + 5s = 15s vor Ende
+
+          // SCHRITT 1: 15 Sekunden vor Ende im Hintergrund vorladen
+          if (remaining <= preloadStart && !preloadTriggered) {
+            preloadNextTrack();
+          }
+
+          // SCHRITT 2: Punktgenau bei 10,0 Sekunden sofort überblenden
+          if (remaining <= appState.crossfadeSec && !crossfadeTriggered) {
+            crossfadeTriggered = true;
+            const startedInstantly = executeInstantCrossfade();
+            if (!startedInstantly) {
+              // Fallback falls Datei extrem groß war und noch lädt
+              const fallbackIdx = preloadedNextIndex >= 0 ? preloadedNextIndex : getNextQueueIndex();
+              if (fallbackIdx >= 0) {
+                playTrackFromList(appState.queue, fallbackIdx, true);
+              }
+            }
+          }
         }
       });
 
@@ -1298,8 +1504,9 @@
       });
     }
 
-    async function fetchTrackBlobUrl(track) {
+    async function fetchTrackBlobUrl(track, silent = false) {
       if (!hasValidToken()) {
+        if (silent) throw new Error("Token abgelaufen");
         appState.pendingAuthCallback = () => playTrackFromList(appState.queue, appState.currentIndex, false);
         handleDriveAuth(false);
         throw new Error("Bitte kurz Google-Anmeldung bestätigen – Wiedergabe startet danach direkt.");
@@ -1313,8 +1520,10 @@
         appState.tokenExpiresAt = 0;
         localStorage.removeItem("dt_access_token");
         updateAuthUI(false);
-        appState.pendingAuthCallback = () => playTrackFromList(appState.queue, appState.currentIndex, false);
-        handleDriveAuth(false);
+        if (!silent) {
+          appState.pendingAuthCallback = () => playTrackFromList(appState.queue, appState.currentIndex, false);
+          handleDriveAuth(false);
+        }
         throw new Error("Sitzung wird erneuert...");
       }
       if (!res.ok) throw new Error(`Stream-Fehler (${res.status})`);
@@ -1329,6 +1538,7 @@
       const track = appState.queue[index];
       if (!track) return;
 
+      resetPreloadState();
       updatePlayerBar(track);
       syncNowPlayingModal();
       updateMediaSession(track);
@@ -1342,7 +1552,7 @@
 
       try {
         showStatus(`Lade ${track.isFlac ? "FLAC Lossless" : track.ext.toUpperCase()}: ${track.title}...`, false);
-        const blobUrl = await fetchTrackBlobUrl(track);
+        const blobUrl = await fetchTrackBlobUrl(track, false);
         if (!appState.isScanning) hideStatus();
 
         if (useCrossfade && appState.crossfadeSec > 0 && !activeDeck.paused) {
@@ -1363,7 +1573,7 @@
           crossfadeTriggered = false;
 
           const targetVol = appState.muted ? 0 : appState.volume;
-          const steps = 25;
+          const steps = 30;
           const stepMs = (appState.crossfadeSec * 1000) / steps;
           let step = 0;
 
@@ -1416,17 +1626,8 @@
     }
 
     function nextTrack(fromCrossfade = false) {
-      if (appState.queue.length === 0) return;
-      let nextIdx;
-      if (appState.shuffle && appState.queue.length > 1) {
-        nextIdx = Math.floor(Math.random() * appState.queue.length);
-      } else {
-        nextIdx = appState.currentIndex + 1;
-        if (nextIdx >= appState.queue.length) {
-          if (appState.repeat === "all") nextIdx = 0;
-          else return;
-        }
-      }
+      const nextIdx = getNextQueueIndex();
+      if (nextIdx < 0) return;
       playTrackFromList(appState.queue, nextIdx, fromCrossfade);
     }
 
@@ -1443,6 +1644,11 @@
     function seekAudio(percent) {
       if (!activeDeck.duration) return;
       activeDeck.currentTime = (Number(percent) / 100) * activeDeck.duration;
+      // Wenn der Nutzer hin- und herspult, Preload-Status sauber zurücksetzen
+      if (activeDeck.duration - activeDeck.currentTime > appState.crossfadeSec + PRELOAD_BUFFER_SEC) {
+        resetPreloadState();
+        crossfadeTriggered = false;
+      }
     }
 
     function setVolume(val) {
@@ -1461,6 +1667,7 @@
 
     function toggleShuffle() {
       appState.shuffle = !appState.shuffle;
+      resetPreloadState();
       ["btnShuffle", "npBtnShuffle"].forEach((id) => {
         const btn = document.getElementById(id);
         if (btn) {
@@ -1645,7 +1852,7 @@
     }
 
     // =========================================================================
-    // NAVIGATION & ANSICHTEN
+    // NAVIGATION & ANSICHTEN (INKL. SPOTIFY-ALBUM-KACHELN)
     // =========================================================================
     function switchView(view) {
       appState.view = view;
@@ -1665,6 +1872,7 @@
       });
 
       renderCurrentView();
+      hydrateVisibleAlbumCovers();
     }
 
     function openCollection(type) {
@@ -1708,7 +1916,10 @@
       document.getElementById("clearSearchBtn").classList.toggle("hidden", !val);
       appState.visibleLimit = PAGE_SIZE;
       if (appState.view !== "search") switchView("search");
-      else renderCurrentView();
+      else {
+        renderCurrentView();
+        hydrateVisibleAlbumCovers();
+      }
 
       clearTimeout(appState.searchDebounceTimer);
       appState.searchDebounceTimer = setTimeout(() => {
@@ -1720,6 +1931,7 @@
       document.getElementById("searchInput").value = "";
       document.getElementById("clearSearchBtn").classList.add("hidden");
       appState.liveSearchResults = [];
+      appState.liveSearchFolders = [];
       renderCurrentView();
     }
 
@@ -1727,11 +1939,13 @@
       appState.searchFilter = filter;
       appState.visibleLimit = PAGE_SIZE;
       renderCurrentView();
+      hydrateVisibleAlbumCovers();
     }
 
     function setLibraryTab(tab) {
       appState.libraryTab = tab;
       renderCurrentView();
+      hydrateVisibleAlbumCovers();
     }
 
     function handleScrollPagination() {
@@ -1740,27 +1954,105 @@
       if (el.scrollTop + el.clientHeight >= el.scrollHeight - 250) {
         appState.visibleLimit += PAGE_SIZE;
         renderCurrentView();
+        hydrateVisibleAlbumCovers();
       }
+    }
+
+    // Baut aus Suchtreffern & Drive-Ordnern saubere Spotify-Album-Kacheln
+    function buildAlbumCardsFromSearch(tracks, qLower) {
+      const albumMap = new Map();
+      const ignoredAlbums = new Set(["musik", "google drive", "google drive suche", "sampler", "ganze alben", "charts", "unbekanntes album"]);
+
+      // 1. Alben aus den gefundenen Tracks gruppieren
+      for (const t of tracks) {
+        const albName = (t.album || "").trim();
+        if (!albName || ignoredAlbums.has(albName.toLowerCase())) continue;
+        const key = t.parentId || albName.toLowerCase();
+        if (!albumMap.has(key)) {
+          albumMap.set(key, {
+            id: t.parentId || null,
+            title: albName,
+            artist: t.artist,
+            coverFileId: t.coverFileId || null,
+            tracks: []
+          });
+        }
+        albumMap.get(key).tracks.push(t);
+      }
+
+      // 2. Live gefundene Drive-Ordner hinzufügen (falls ein Album-Ordner z.B. "DJ BoBo - Dance with Me" heißt)
+      for (const f of appState.liveSearchFolders) {
+        if (!albumMap.has(f.id)) {
+          albumMap.set(f.id, {
+            id: f.id,
+            title: f.name,
+            artist: qLower ? f.name.split(" - ")[0] : "",
+            coverFileId: null,
+            tracks: []
+          });
+        }
+      }
+
+      // 3. Passende Hauptordner (z.B. Künstler-Ordner "DJ BoBo")
+      for (const f of appState.rootFolders) {
+        if (qLower && f.name.toLowerCase().includes(qLower) && !albumMap.has(f.id)) {
+          albumMap.set(f.id, {
+            id: f.id,
+            title: f.name,
+            artist: "Künstler-Ordner",
+            coverFileId: null,
+            tracks: []
+          });
+        }
+      }
+
+      return Array.from(albumMap.values()).sort((a, b) => a.title.localeCompare(b.title, "de"));
+    }
+
+    function renderAlbumCardHtml(album, resetStack = false) {
+      const clickHandler = album.id
+        ? `openDriveFolder('${album.id}', '${escapeAttr(album.title)}', ${resetStack})`
+        : `openArtistOrAlbum('album', '${escapeAttr(album.title)}')`;
+
+      const subtitle = album.tracks && album.tracks.length > 0
+        ? `${escapeHtml(album.artist)} • ${album.tracks.length} Titel`
+        : escapeHtml(album.artist || "Ordner öffnen");
+
+      return `
+        <button onclick="${clickHandler}" data-album-cover-query="${escapeAttr(album.title)}" data-album-artist="${escapeAttr(album.artist)}" data-album-cover-id="${escapeAttr(album.coverFileId || "")}" class="group bg-card hover:bg-hover border border-border/50 rounded-xl p-3 text-left flex flex-col gap-2.5 transition">
+          <div class="w-full aspect-square rounded-lg bg-bg border border-border/60 overflow-hidden flex items-center justify-center relative">
+            <div class="album-cover-fallback flex flex-col items-center justify-center text-neutral-500 p-2 text-center">
+              <svg class="w-10 h-10 text-accent/80 mb-1" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+            </div>
+            <img src="" alt="" class="hidden w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+          </div>
+          <div class="min-w-0 w-full">
+            <p class="text-sm font-medium text-white truncate">${escapeHtml(album.title)}</p>
+            <p class="text-xs text-neutral-400 truncate mt-0.5">${subtitle}</p>
+          </div>
+        </button>
+      `;
     }
 
     function renderCurrentView() {
       const container = document.getElementById("viewContainer");
       if (!container) return;
 
-      // 1. LIVE-ORDNER-ANSICHT (KÜNSTLER -> ALBEN -> LIEDER)
+      // 1. LIVE-ORDNER-ANSICHT (KÜNSTLER -> ALBEN MIT COVER -> LIEDER)
       if (appState.view === "folder") {
         const currentFolder = appState.folderStack[appState.folderStack.length - 1];
+        const parentArtist = appState.folderStack.length >= 2 ? appState.folderStack[appState.folderStack.length - 1].name : "";
         const breadcrumb = appState.folderStack.map((f) => f.name).join(" / ");
         const { folders, tracks } = appState.currentFolderContent;
 
         container.innerHTML = `
-          <div class="space-y-4">
+          <div class="space-y-5">
             <div class="flex items-center justify-between gap-3">
               <div class="min-w-0">
                 <button onclick="navigateFolderBack()" class="text-xs text-accent hover:underline mb-1 flex items-center gap-1">
                   ← Zurück
                 </button>
-                <h1 class="text-xl font-semibold text-white truncate">${escapeHtml(currentFolder?.name || "Ordner")}</h1>
+                <h1 class="text-xl sm:text-2xl font-bold text-white truncate">${escapeHtml(currentFolder?.name || "Ordner")}</h1>
                 <p class="text-xs text-neutral-400 truncate">${escapeHtml(breadcrumb)}</p>
               </div>
               ${tracks.length > 0 ? `
@@ -1771,25 +2063,22 @@
             </div>
 
             ${appState.loadingFolder ? `
-              <div class="py-12 text-center text-xs text-neutral-400">Lade Ordnerinhalt live aus Google Drive...</div>
+              <div class="py-12 text-center text-xs text-neutral-400">Lade Alben & Titel live aus Google Drive...</div>
             ` : `
               ${folders.length > 0 ? `
                 <div>
-                  <h2 class="text-xs font-medium uppercase tracking-wider text-neutral-400 mb-2">Unterordner / Alben (${folders.length})</h2>
-                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    ${folders.slice(0, appState.visibleLimit).map((f) => `
-                      <button onclick="openDriveFolder('${f.id}', '${escapeAttr(f.name)}', false)" class="bg-card hover:bg-hover border border-border/60 rounded-xl p-3.5 text-left flex items-center gap-3 transition">
-                        <span class="w-8 h-8 rounded-lg bg-accent/15 text-accent flex items-center justify-center shrink-0">📁</span>
-                        <span class="text-sm font-medium text-white truncate">${escapeHtml(f.name)}</span>
-                      </button>
-                    `).join("")}
+                  <h2 class="text-sm font-semibold text-white mb-3">Alben & Ordner (${folders.length})</h2>
+                  <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
+                    ${folders.slice(0, appState.visibleLimit).map((f) =>
+                      renderAlbumCardHtml({ id: f.id, title: f.name, artist: parentArtist, coverFileId: null, tracks: [] }, false)
+                    ).join("")}
                   </div>
                 </div>
               ` : ""}
 
               ${tracks.length > 0 ? `
                 <div>
-                  <h2 class="text-xs font-medium uppercase tracking-wider text-neutral-400 mb-2">Titel (${tracks.length})</h2>
+                  <h2 class="text-sm font-semibold text-white mb-2.5">Titel (${tracks.length})</h2>
                   ${renderTrackList(tracks)}
                 </div>
               ` : ""}
@@ -1803,7 +2092,7 @@
         return;
       }
 
-      // 2. STARTSEITE (SOFORTIGE ORDNER-LISTE OHNE LANGES SCANNEN)
+      // 2. STARTSEITE
       if (appState.view === "home") {
         if (appState.rootFolders.length === 0 && appState.allTracks.length === 0) {
           container.innerHTML = `
@@ -1890,10 +2179,10 @@
           </div>
         `;
       } else if (appState.view === "search") {
+        // 3. SPOTIFY-SUCHE (OBEN ALBEN MIT COVER-KACHELN, DARUNTER LIEDER)
         const query = (document.getElementById("searchInput")?.value || "").trim();
         const qLower = query.toLowerCase();
 
-        // Kombiniere lokale Treffer + Live-Treffer aus Google Drive
         const combinedMap = new Map();
         for (const t of appState.allTracks) {
           if (
@@ -1913,10 +2202,7 @@
         if (appState.searchFilter === "flac") filtered = filtered.filter((t) => t.isFlac);
         if (appState.searchFilter === "mp3") filtered = filtered.filter((t) => !t.isFlac);
 
-        // Passende Ordner direkt aus der Root-Ordnerliste anzeigen
-        const matchingFolders = qLower
-          ? appState.rootFolders.filter((f) => f.name.toLowerCase().includes(qLower)).slice(0, 8)
-          : [];
+        const albumCards = qLower ? buildAlbumCardsFromSearch(filtered, qLower) : [];
 
         const chips = [
           { id: "all", label: "Alle" },
@@ -1925,7 +2211,7 @@
         ];
 
         container.innerHTML = `
-          <div class="space-y-4">
+          <div class="space-y-5">
             <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
               ${chips.map((c) => `
                 <button onclick="setSearchFilter('${c.id}')" class="px-3 py-1.5 rounded-full text-xs font-medium transition shrink-0 ${appState.searchFilter === c.id ? "bg-accent text-black" : "bg-card text-neutral-300 hover:bg-hover"}">
@@ -1933,27 +2219,23 @@
                 </button>
               `).join("")}
               <span class="text-xs text-neutral-400 ml-auto shrink-0">
-                ${appState.isSearchingLive ? "Suche live in Google Drive..." : `${filtered.length.toLocaleString("de-DE")} Treffer`}
+                ${appState.isSearchingLive ? "Suche Alben & Lieder in Google Drive..." : `${albumCards.length} Alben • ${filtered.length.toLocaleString("de-DE")} Titel`}
               </span>
             </div>
 
-            ${matchingFolders.length > 0 ? `
+            ${albumCards.length > 0 ? `
               <div>
-                <h2 class="text-xs font-medium uppercase tracking-wider text-neutral-400 mb-2">Künstler-Ordner</h2>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  ${matchingFolders.map((f) => `
-                    <button onclick="openDriveFolder('${f.id}', '${escapeAttr(f.name)}', true)" class="bg-card hover:bg-hover border border-border/60 rounded-xl p-3 text-left flex items-center gap-2.5 transition">
-                      <span class="text-accent">📁</span>
-                      <span class="text-sm font-medium text-white truncate">${escapeHtml(f.name)}</span>
-                    </button>
-                  `).join("")}
+                <h2 class="text-base font-semibold text-white mb-3">Alben & Ordner (${albumCards.length})</h2>
+                <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
+                  ${albumCards.slice(0, 15).map((alb) => renderAlbumCardHtml(alb, true)).join("")}
                 </div>
               </div>
             ` : ""}
 
             <div>
+              ${filtered.length > 0 ? `<h2 class="text-base font-semibold text-white mb-2.5">Songs</h2>` : ""}
               ${query.length < 2 && filtered.length === 0
-                ? `<p class="text-xs text-neutral-400 py-8 text-center">Tippe mindestens 2 Buchstaben oben ein, um live in deinen 1,79 TB auf Google Drive zu suchen.</p>`
+                ? `<p class="text-xs text-neutral-400 py-8 text-center">Gib oben einen Künstler (z. B. „DJ BoBo“) oder Songnamen ein – Alben erscheinen als Kacheln mit Cover und alle Lieder darunter.</p>`
                 : renderTrackList(filtered)}
             </div>
           </div>
