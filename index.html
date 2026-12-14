@@ -177,7 +177,7 @@
         </div>
 
         <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <button id="driveAuthBtn" onclick="handleDriveAuth()" class="px-3 py-1.5 rounded-full bg-card hover:bg-hover border border-border text-xs font-medium text-white flex items-center gap-1.5 transition">
+          <button id="driveAuthBtn" onclick="handleDriveAuth(false)" class="px-3 py-1.5 rounded-full bg-card hover:bg-hover border border-border text-xs font-medium text-white flex items-center gap-1.5 transition">
             <span id="driveStatusDot" class="w-2 h-2 rounded-full bg-neutral-500 shrink-0"></span>
             <span id="driveAuthLabel" class="truncate max-w-[100px] sm:max-w-none">Verbinden</span>
           </button>
@@ -223,7 +223,7 @@
     </button>
   </nav>
 
-  <!-- MINI-PLAYER-LEISTE UNTEN (ANTIPPEN ÖFFNET GROSSEN SPOTIFY-COVER-PLAYER) -->
+  <!-- MINI-PLAYER-LEISTE UNTEN -->
   <footer class="bg-card border-t border-border px-3 sm:px-4 pt-2 safe-bottom z-30 shrink-0">
     <div class="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-3">
 
@@ -316,7 +316,6 @@
 
   <!-- SPOTIFY-VOLLBILD-PLAYER ("NOW PLAYING" MIT GROSSEM ALBUM-COVER) -->
   <div id="nowPlayingModal" class="fixed inset-0 bg-gradient-to-b from-neutral-800 via-bg to-black z-50 hidden flex-col justify-between px-5 sm:px-8 safe-top safe-bottom">
-    <!-- Kopfzeile -->
     <div class="flex items-center justify-between pt-2">
       <button onclick="closeNowPlaying()" aria-label="Schließen" class="p-2 -ml-2 text-neutral-300 hover:text-white">
         <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -334,7 +333,6 @@
       </button>
     </div>
 
-    <!-- Großes Album-Cover -->
     <div class="my-auto flex items-center justify-center py-4">
       <div class="w-64 h-64 sm:w-80 sm:h-80 rounded-2xl bg-card border border-border/70 shadow-2xl overflow-hidden flex items-center justify-center relative">
         <div id="npCoverFallback" class="flex flex-col items-center justify-center text-neutral-500 p-6 text-center">
@@ -345,7 +343,6 @@
       </div>
     </div>
 
-    <!-- Titel, Künstler, Herz & Steuerung -->
     <div class="max-w-md w-full mx-auto space-y-4 pb-3">
       <div class="flex items-center justify-between gap-3">
         <div class="min-w-0 flex-1">
@@ -362,7 +359,6 @@
         </button>
       </div>
 
-      <!-- Zeitleiste -->
       <div class="space-y-1">
         <input type="range" id="npSeekBar" min="0" max="100" step="0.1" value="0" oninput="seekAudio(this.value)" class="w-full" />
         <div class="flex justify-between text-[11px] text-neutral-400 tabular-nums">
@@ -371,7 +367,6 @@
         </div>
       </div>
 
-      <!-- Große Transport-Tasten -->
       <div class="flex items-center justify-between pt-1">
         <button onclick="toggleShuffle()" id="npBtnShuffle" class="p-2 text-neutral-400 hover:text-white transition">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
@@ -392,7 +387,6 @@
         </button>
       </div>
 
-      <!-- Fußzeile im Vollbild-Player -->
       <div class="flex items-center justify-between text-xs text-neutral-400 pt-1">
         <button onclick="cycleCrossfade()" class="px-2.5 py-1 rounded-full bg-card border border-border text-neutral-300">
           DJ-Crossfade: <span id="npCrossfadeText" class="text-accent font-medium">10s</span>
@@ -502,7 +496,7 @@
     const PAGE_SIZE = 100;
 
     const appState = {
-      view: "home", // 'home' | 'search' | 'library' | 'collection'
+      view: "home",
       collection: null,
       libraryTab: "playlists",
       searchFilter: "all",
@@ -512,7 +506,9 @@
       crossfadeSec: Number(localStorage.getItem("dt_crossfade") ?? 10),
       speaker: localStorage.getItem("dt_speaker") || "Dieser Browser",
       accessToken: null,
+      tokenExpiresAt: 0,
       tokenClient: null,
+      isSilentAuthAttempt: false,
       isScanning: false,
       allTracks: [],
       favorites: JSON.parse(localStorage.getItem("dt_favorites") || "[]"),
@@ -542,7 +538,7 @@
     let fadeInterval = null;
 
     // =========================================================================
-    // INDEXEDDB CACHE
+    // INDEXEDDB CACHE (DAUERHAFTE BIBLIOTHEK OHNE NEULADEN)
     // =========================================================================
     const DB_NAME = "DriveTuneDB";
     const STORE_NAME = "tracks";
@@ -605,7 +601,7 @@
     }
 
     // =========================================================================
-    // INITIALISIERUNG & GOOGLE OAUTH
+    // INITIALISIERUNG & AUTOMATISCHER STILLER GOOGLE-LOGIN
     // =========================================================================
     window.addEventListener("DOMContentLoaded", async () => {
       updateCrossfadeUI();
@@ -613,15 +609,27 @@
       setupDeckEvents(deckA);
       setupDeckEvents(deckB);
 
+      // 1. Gespeicherte Bibliothek sofort laden (kein Neuscannen nötig!)
       const cached = await loadCachedTracks();
       if (cached.length > 0) {
         appState.allTracks = cached;
       }
 
+      // 2. Noch gültiges Token aus Session/Local-Storage sofort wiederherstellen
+      const savedToken = localStorage.getItem("dt_access_token");
+      const savedExp = Number(localStorage.getItem("dt_token_exp") || 0);
+      if (savedToken && Date.now() < savedExp - 60000) {
+        appState.accessToken = savedToken;
+        appState.tokenExpiresAt = savedExp;
+        updateAuthUI(true);
+      }
+
       updateSidebarCounters();
       renderSidebarPlaylists();
       renderCurrentView();
-      initGoogleIdentity();
+
+      // 3. Google Identity initialisieren & still im Hintergrund verbinden
+      initGoogleIdentity(0, true);
 
       document.addEventListener("click", (e) => {
         const popup = document.getElementById("connectPopup");
@@ -632,43 +640,64 @@
       });
     });
 
-    function initGoogleIdentity(retries = 0) {
+    function initGoogleIdentity(retries = 0, autoConnect = false) {
       if (window.google && google.accounts && google.accounts.oauth2) {
         appState.tokenClient = google.accounts.oauth2.initTokenClient({
           client_id: appState.clientId,
           scope: SCOPES,
           callback: async (resp) => {
+            const wasSilent = appState.isSilentAuthAttempt;
+            appState.isSilentAuthAttempt = false;
+
             if (resp.error) {
-              showStatus(`Google-Anmeldung fehlgeschlagen: ${resp.error}`, true);
+              if (!wasSilent) {
+                showStatus(`Google-Anmeldung fehlgeschlagen: ${resp.error}`, true);
+              }
               return;
             }
+
             appState.accessToken = resp.access_token;
+            const expiresInSec = Number(resp.expires_in || 3500);
+            appState.tokenExpiresAt = Date.now() + expiresInSec * 1000;
+            localStorage.setItem("dt_access_token", appState.accessToken);
+            localStorage.setItem("dt_token_exp", String(appState.tokenExpiresAt));
+
             updateAuthUI(true);
+
+            // Nur scannen, wenn die Bibliothek wirklich komplett leer ist!
             if (appState.allTracks.length === 0) {
               await scanGoogleDrive();
-            } else {
-              showStatus(`Verbunden • ${appState.allTracks.length.toLocaleString("de-DE")} Titel geladen`, false);
+            } else if (!wasSilent) {
+              showStatus(`Verbunden • ${appState.allTracks.length.toLocaleString("de-DE")} Titel sofort bereit`, false);
+              setTimeout(hideStatus, 2500);
             }
           }
         });
-      } else if (retries < 25) {
-        setTimeout(() => initGoogleIdentity(retries + 1), 250);
+
+        // Automatischer stiller Login im Hintergrund, falls Token abgelaufen oder noch nicht da
+        if (autoConnect && !hasValidToken()) {
+          handleDriveAuth(true);
+        }
+      } else if (retries < 30) {
+        setTimeout(() => initGoogleIdentity(retries + 1, autoConnect), 250);
       }
     }
 
-    function handleDriveAuth() {
+    function hasValidToken() {
+      return Boolean(appState.accessToken && Date.now() < appState.tokenExpiresAt - 30000);
+    }
+
+    function handleDriveAuth(silent = false) {
       if (!appState.clientId || appState.clientId.includes("DEINE_CLIENT_ID")) {
-        openSettingsModal("Bitte zuerst eine gültige Google OAuth Client-ID eintragen.");
+        if (!silent) openSettingsModal("Bitte zuerst eine gültige Google OAuth Client-ID eintragen.");
         return;
       }
       if (!appState.tokenClient) {
-        initGoogleIdentity();
-      }
-      if (!appState.tokenClient) {
-        showStatus("Google Anmeldedienst lädt noch – bitte kurz warten und erneut tippen.", true);
+        initGoogleIdentity(0, silent);
         return;
       }
-      appState.tokenClient.requestAccessToken({ prompt: appState.accessToken ? "" : "consent" });
+      appState.isSilentAuthAttempt = silent;
+      appState.tokenClient.requestAccessToken({ prompt: silent ? "none" : "" });
     }
 
     function updateAuthUI(connected) {
@@ -684,11 +713,11 @@
     }
 
     // =========================================================================
-    // GOOGLE DRIVE MUSIK-SCANNER (INKL. COVER-DATEIEN AUS ORDNER)
+    // GOOGLE DRIVE MUSIK-SCANNER (LÄUFT NUR BEI ERSTSTART ODER MANUELLEM RESCAN)
     // =========================================================================
     async function scanGoogleDrive() {
-      if (!appState.accessToken) {
-        handleDriveAuth();
+      if (!hasValidToken()) {
+        handleDriveAuth(false);
         return;
       }
       if (appState.isScanning) return;
@@ -698,7 +727,7 @@
       const visited = new Set();
 
       try {
-        showStatus("Starte Musik-Scan in Google Drive...", false);
+        showStatus("Aktualisiere Musikbibliothek in Google Drive...", false);
 
         if (appState.scanMode === "global") {
           const folderNameMap = {};
@@ -767,7 +796,7 @@
         renderCurrentView();
 
         if (found.length > 0) {
-          showStatus(`Scan abgeschlossen • ${found.length.toLocaleString("de-DE")} Titel bereit`, false);
+          showStatus(`Bibliothek gespeichert • ${found.length.toLocaleString("de-DE")} Titel dauerhaft bereit`, false);
         } else {
           showStatus("Keine Audiodateien gefunden. Prüfe Ordner-ID oder Suchbereich.", true);
         }
@@ -835,7 +864,8 @@
           found.push(t);
         }
 
-        if (visited.size % 5 === 0 && found.length > 0) {
+        // Nur live aktualisieren, wenn vorher noch nichts im Cache lag
+        if (appState.allTracks.length === 0 && visited.size % 5 === 0 && found.length > 0) {
           appState.allTracks = [...found];
           updateSidebarCounters();
           renderCurrentView();
@@ -849,8 +879,10 @@
       });
       if (res.status === 401) {
         appState.accessToken = null;
+        appState.tokenExpiresAt = 0;
+        localStorage.removeItem("dt_access_token");
         updateAuthUI(false);
-        throw new Error("Sitzung abgelaufen – bitte erneut verbinden.");
+        throw new Error("Sitzung abgelaufen – bitte kurz neu verbinden.");
       }
       if (!res.ok) {
         let msg = `HTTP ${res.status}`;
@@ -924,7 +956,7 @@
     }
 
     // =========================================================================
-    // ALBUM-COVER LADEN (GOOGLE DRIVE ORDNER-COVER ODER ITUNES FALLBACK)
+    // ALBUM-COVER LADEN
     // =========================================================================
     async function resolveTrackCover(track) {
       if (!track) return null;
@@ -933,8 +965,7 @@
         return coverCache.get(cacheKey);
       }
 
-      // 1. Zuerst prüfen, ob eine Cover-Bilddatei im Google Drive Ordner liegt
-      if (track.coverFileId && appState.accessToken) {
+      if (track.coverFileId && hasValidToken()) {
         try {
           const res = await fetch(
             `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(track.coverFileId)}?alt=media&${DRIVE_PARAMS}`,
@@ -949,7 +980,6 @@
         } catch {}
       }
 
-      // 2. Fallback: Offizielles Album-Cover per iTunes Search API abrufen
       try {
         const cleanAlbum = track.album.replace(/^\[\d{4}\]\s*/, "").replace(/\(\d{4}\)/, "").trim();
         const query = track.artist !== "Unbekannter Künstler"
@@ -973,7 +1003,6 @@
     function applyCoverToUI(coverUrl, track) {
       appState.currentCoverUrl = coverUrl;
 
-      // Mini-Player Cover
       const miniImg = document.getElementById("playerArtImg");
       const miniFb = document.getElementById("playerArtFallback");
       if (coverUrl) {
@@ -985,7 +1014,6 @@
         miniFb.classList.remove("hidden");
       }
 
-      // Großes Vollbild-Player Cover
       const npImg = document.getElementById("npCoverImg");
       const npFb = document.getElementById("npCoverFallback");
       const npFbText = document.getElementById("npFallbackText");
@@ -999,7 +1027,6 @@
         npFb.classList.remove("hidden");
       }
 
-      // Smartwatch / Sperrbildschirm MediaSession aktualisieren
       if ("mediaSession" in navigator && track) {
         navigator.mediaSession.metadata = new MediaMetadata({
           title: track.title,
@@ -1097,9 +1124,9 @@
     }
 
     async function fetchTrackBlobUrl(track) {
-      if (!appState.accessToken) {
-        handleDriveAuth();
-        throw new Error("Bitte zuerst mit Google Drive verbinden.");
+      if (!hasValidToken()) {
+        handleDriveAuth(false);
+        throw new Error("Bitte kurz oben auf Verbinden tippen, um das Token zu erneuern.");
       }
       const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(track.id)}?alt=media&${DRIVE_PARAMS}`;
       const res = await fetch(url, {
@@ -1107,8 +1134,11 @@
       });
       if (res.status === 401) {
         appState.accessToken = null;
+        appState.tokenExpiresAt = 0;
+        localStorage.removeItem("dt_access_token");
         updateAuthUI(false);
-        throw new Error("Sitzung abgelaufen – bitte neu verbinden.");
+        handleDriveAuth(false);
+        throw new Error("Sitzung erneuert – bitte Lied erneut antippen.");
       }
       if (!res.ok) throw new Error(`Stream-Fehler (${res.status})`);
       const blob = await res.blob();
@@ -1126,7 +1156,6 @@
       syncNowPlayingModal();
       updateMediaSession(track);
 
-      // Cover asynchron laden, ohne die Audio-Wiedergabe zu verzögern
       applyCoverToUI(null, track);
       resolveTrackCover(track).then((url) => {
         if (appState.queue[appState.currentIndex]?.id === track.id) {
@@ -1439,7 +1468,7 @@
     }
 
     // =========================================================================
-    // NAVIGATION & ANSICHTEN (INCL. ALBEN & KÜNSTLER IN DER SUCHE)
+    // NAVIGATION & ANSICHTEN
     // =========================================================================
     function switchView(view) {
       appState.view = view;
@@ -1546,7 +1575,7 @@
               Verbinde dein Google Drive Konto, um deine MP3- und FLAC-Musiksammlung direkt im Browser zu durchsuchen und mit 10s-Crossfade abzuspielen.
             </p>
             <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-              <button onclick="handleDriveAuth()" class="px-5 py-2.5 rounded-full bg-accent hover:bg-accentHover text-black font-medium text-xs sm:text-sm transition">
+              <button onclick="handleDriveAuth(false)" class="px-5 py-2.5 rounded-full bg-accent hover:bg-accentHover text-black font-medium text-xs sm:text-sm transition">
                 Mit Google Drive verbinden
               </button>
               <button onclick="openSettingsModal()" class="px-4 py-2.5 rounded-full bg-bg hover:bg-hover border border-border text-xs sm:text-sm text-neutral-200 transition">
@@ -1981,7 +2010,7 @@
       updateCrossfadeUI();
       renderSpeakerOptions();
       syncNowPlayingModal();
-      initGoogleIdentity();
+      initGoogleIdentity(0, false);
       closeModal("settingsModal");
 
       if (triggerScan) {
