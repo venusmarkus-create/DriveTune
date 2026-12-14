@@ -504,7 +504,7 @@
     const DRIVE_PARAMS = "supportsAllDrives=true&includeItemsFromAllDrives=true";
     const SCOPES = "https://www.googleapis.com/auth/drive.readonly";
     const PAGE_SIZE = 100;
-    const PRELOAD_BUFFER_SEC = 5; // Lädt nächsten Song (Crossfade + 5s) vorher im Hintergrund
+    const PRELOAD_BUFFER_SEC = 5;
 
     const appState = {
       view: "home",
@@ -531,9 +531,11 @@
       currentFolderContent: { folders: [], tracks: [] },
       loadingFolder: false,
 
-      // Live-Suche (Alben-Kacheln + Einzelsongs)
+      // Live-Suche (Alben + Lieder)
       liveSearchResults: [],
       liveSearchFolders: [],
+      liveArtistAlbums: [],
+      matchedArtistTitle: "",
       isSearchingLive: false,
       searchDebounceTimer: null,
 
@@ -565,7 +567,6 @@
     let activeBlobUrl = null;
     let standbyBlobUrl = null;
 
-    // Preload- & Crossfade-Zustand für punktgenauen Start
     let preloadTriggered = false;
     let preloadedTrackId = null;
     let preloadedNextIndex = -1;
@@ -914,7 +915,7 @@
                   mimeType: tMime,
                   size: file.size,
                   parents: [folderId]
-                }, folderPath);
+                }, folderPath, folderId);
                 if (track) tracks.push(track);
               }
             } else if (file.mimeType === "application/vnd.google-apps.folder") {
@@ -941,31 +942,34 @@
     }
 
     // =========================================================================
-    // 2. SPOTIFY-LIVE-SUCHE (ALBEN MIT COVER + EINZELSONGS)
+    // 2. SPOTIFY-LIVE-SUCHE (LEITET ALBEN DIREKT AUS DEN GEFUNDENEN LIEDERN AB!)
     // =========================================================================
-    async function resolveParentFolderNames(tracks) {
+    async function resolveAllParentFolderNames(tracks) {
       const missingIds = new Set();
       for (const t of tracks) {
         if (t.parentId && !folderNameCache.has(t.parentId)) {
           missingIds.add(t.parentId);
         }
       }
-      const idsToFetch = Array.from(missingIds).slice(0, 20);
-      await Promise.all(idsToFetch.map(async (pid) => {
-        try {
-          const info = await fetchDriveApi(
-            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(pid)}?fields=id,name&${DRIVE_PARAMS}`
-          );
-          if (info && info.name) {
-            folderNameCache.set(pid, info.name);
-          }
-        } catch {}
-      }));
+      const allIds = Array.from(missingIds);
+      for (let i = 0; i < allIds.length; i += 25) {
+        const chunk = allIds.slice(i, i + 25);
+        await Promise.all(chunk.map(async (pid) => {
+          try {
+            const info = await fetchDriveApi(
+              `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(pid)}?fields=id,name&${DRIVE_PARAMS}`
+            );
+            if (info && info.name) {
+              folderNameCache.set(pid, info.name);
+            }
+          } catch {}
+        }));
+      }
 
       for (const t of tracks) {
         if (t.parentId && folderNameCache.has(t.parentId)) {
           const resolvedName = folderNameCache.get(t.parentId);
-          if (resolvedName && !["musik", "sampler", "ganze alben", "charts"].includes(resolvedName.toLowerCase())) {
+          if (resolvedName) {
             t.album = resolvedName;
           }
         }
@@ -976,6 +980,8 @@
       if (!query || query.length < 2) {
         appState.liveSearchResults = [];
         appState.liveSearchFolders = [];
+        appState.liveArtistAlbums = [];
+        appState.matchedArtistTitle = "";
         appState.isSearchingLive = false;
         renderCurrentView();
         return;
@@ -995,28 +1001,77 @@
         );
 
         const [trackData, folderData] = await Promise.all([
-          fetchDriveApi(`https://www.googleapis.com/drive/v3/files?q=${trackQ}&fields=${encodeURIComponent("files(id, name, mimeType, size, parents)")}&pageSize=200&${DRIVE_PARAMS}`),
-          fetchDriveApi(`https://www.googleapis.com/drive/v3/files?q=${folderQ}&fields=${encodeURIComponent("files(id, name, parents)")}&pageSize=50&${DRIVE_PARAMS}`)
+          fetchDriveApi(`https://www.googleapis.com/drive/v3/files?q=${trackQ}&fields=${encodeURIComponent("files(id, name, mimeType, size, parents)")}&pageSize=300&${DRIVE_PARAMS}`),
+          fetchDriveApi(`https://www.googleapis.com/drive/v3/files?q=${folderQ}&fields=${encodeURIComponent("files(id, name, parents)")}&pageSize=100&${DRIVE_PARAMS}`)
         ]);
 
         const results = [];
         if (trackData.files) {
           for (const f of trackData.files) {
-            const track = mapDriveFileToTrack(f, "Google Drive Suche", f.parents?.[0] || null);
+            const parentId = (f.parents && f.parents[0]) || null;
+            const track = mapDriveFileToTrack(f, "Google Drive Suche", parentId);
             if (track) results.push(track);
           }
         }
 
-        // Album-Ordnernamen für gefundene Lieder auflösen
-        await resolveParentFolderNames(results);
+        // 1. Für ALLE gefundenen Lieder die Eltern-Ordner (Alben) direkt über ihre parentId abrufen!
+        await resolveAllParentFolderNames(results);
 
+        // Auch passende bereits gespeicherte Tracks im Cache aktualisieren, falls dort noch "Google Drive Suche" stand
+        const qLower = query.toLowerCase();
+        const cachedMatches = appState.allTracks.filter(
+          (t) => t.title.toLowerCase().includes(qLower) || t.artist.toLowerCase().includes(qLower) || t.album.toLowerCase().includes(qLower)
+        );
+        await resolveAllParentFolderNames(cachedMatches);
+
+        // 2. Direkt gefundene Ordner aus Google Drive
         const foundFolders = (folderData.files || []).map((f) => {
           folderNameCache.set(f.id, f.name);
           return { id: f.id, name: f.name };
         });
 
+        // 3. Falls ein Künstler-Ordner (z. B. "DJ BoBo") existiert, zusätzlich dessen Unterordner laden
+        const artistFolderCandidates = [
+          ...appState.rootFolders.filter((f) => f.name.toLowerCase().includes(qLower)),
+          ...foundFolders.filter((f) => f.name.toLowerCase() === qLower || f.name.toLowerCase().startsWith(qLower))
+        ];
+
+        const uniqueArtistFolders = [];
+        const seenArtistIds = new Set();
+        for (const af of artistFolderCandidates) {
+          if (!seenArtistIds.has(af.id)) {
+            seenArtistIds.add(af.id);
+            uniqueArtistFolders.push(af);
+          }
+        }
+
+        let artistSubAlbums = [];
+        let matchedArtistName = "";
+        if (uniqueArtistFolders.length > 0) {
+          uniqueArtistFolders.sort((a, b) => a.name.length - b.name.length);
+          const primaryArtistFolder = uniqueArtistFolders[0];
+          matchedArtistName = primaryArtistFolder.name;
+          try {
+            const subItems = await fetchSingleFolderItems(primaryArtistFolder.id, primaryArtistFolder.name);
+            if (subItems.folders && subItems.folders.length > 0) {
+              artistSubAlbums = subItems.folders.map((sub) => {
+                folderNameCache.set(sub.id, sub.name);
+                return {
+                  id: sub.id,
+                  title: sub.name,
+                  artist: primaryArtistFolder.name,
+                  coverFileId: null,
+                  tracks: []
+                };
+              });
+            }
+          } catch {}
+        }
+
         appState.liveSearchResults = results;
         appState.liveSearchFolders = foundFolders;
+        appState.liveArtistAlbums = artistSubAlbums;
+        appState.matchedArtistTitle = matchedArtistName || (results[0]?.artist !== "Unbekannter Künstler" ? results[0]?.artist : "");
 
         if (results.length > 0) {
           await upsertCachedTracks(results);
@@ -1217,8 +1272,13 @@
       }
 
       try {
-        const cleanAlbum = String(albumName || "").replace(/^\[\d{4}\]\s*/, "").replace(/\(\d{4}\)/, "").trim();
-        const query = artist && artist !== "Unbekannter Künstler"
+        const cleanAlbum = String(albumName || "")
+          .replace(/^\[\d{4}\]\s*/, "")
+          .replace(/^\(\d{4}\)\s*/, "")
+          .replace(/^\d{4}\s*-\s*/, "")
+          .replace(/\(\d{4}\)/, "")
+          .trim();
+        const query = artist && artist !== "Unbekannter Künstler" && artist !== "Künstler-Ordner"
           ? `${artist} ${cleanAlbum}`
           : cleanAlbum;
         const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&limit=1`);
@@ -1370,7 +1430,6 @@
 
       try {
         const blobUrl = await fetchTrackBlobUrl(nextTrackObj, true);
-        // Prüfen, ob während des Downloads nicht manuell geskippt wurde
         if (preloadedTrackId !== nextTrackObj.id) {
           URL.revokeObjectURL(blobUrl);
           return;
@@ -1453,19 +1512,16 @@
 
         if (appState.crossfadeSec > 0 && dur > appState.crossfadeSec + 3 && appState.repeat !== "one") {
           const remaining = dur - cur;
-          const preloadStart = appState.crossfadeSec + PRELOAD_BUFFER_SEC; // z.B. 10s + 5s = 15s vor Ende
+          const preloadStart = appState.crossfadeSec + PRELOAD_BUFFER_SEC;
 
-          // SCHRITT 1: 15 Sekunden vor Ende im Hintergrund vorladen
           if (remaining <= preloadStart && !preloadTriggered) {
             preloadNextTrack();
           }
 
-          // SCHRITT 2: Punktgenau bei 10,0 Sekunden sofort überblenden
           if (remaining <= appState.crossfadeSec && !crossfadeTriggered) {
             crossfadeTriggered = true;
             const startedInstantly = executeInstantCrossfade();
             if (!startedInstantly) {
-              // Fallback falls Datei extrem groß war und noch lädt
               const fallbackIdx = preloadedNextIndex >= 0 ? preloadedNextIndex : getNextQueueIndex();
               if (fallbackIdx >= 0) {
                 playTrackFromList(appState.queue, fallbackIdx, true);
@@ -1644,7 +1700,6 @@
     function seekAudio(percent) {
       if (!activeDeck.duration) return;
       activeDeck.currentTime = (Number(percent) / 100) * activeDeck.duration;
-      // Wenn der Nutzer hin- und herspult, Preload-Status sauber zurücksetzen
       if (activeDeck.duration - activeDeck.currentTime > appState.crossfadeSec + PRELOAD_BUFFER_SEC) {
         resetPreloadState();
         crossfadeTriggered = false;
@@ -1932,6 +1987,8 @@
       document.getElementById("clearSearchBtn").classList.add("hidden");
       appState.liveSearchResults = [];
       appState.liveSearchFolders = [];
+      appState.liveArtistAlbums = [];
+      appState.matchedArtistTitle = "";
       renderCurrentView();
     }
 
@@ -1958,21 +2015,33 @@
       }
     }
 
-    // Baut aus Suchtreffern & Drive-Ordnern saubere Spotify-Album-Kacheln
+    // Baut aus den gefundenen Liedern (über deren Eltern-Ordner) & Drive-Ordnern saubere Spotify-Album-Kacheln
     function buildAlbumCardsFromSearch(tracks, qLower) {
       const albumMap = new Map();
-      const ignoredAlbums = new Set(["musik", "google drive", "google drive suche", "sampler", "ganze alben", "charts", "unbekanntes album"]);
+      const ignoredAlbums = new Set(["musik", "google drive", "google drive suche", "unbekanntes album"]);
 
-      // 1. Alben aus den gefundenen Tracks gruppieren
+      // 1. Direkt geladene Alben aus dem Künstler-Ordner
+      for (const alb of appState.liveArtistAlbums) {
+        albumMap.set(alb.id, { ...alb, tracks: [] });
+      }
+
+      // 2. Eltern-Ordner ALLER gefundenen Lieder gruppieren (das findet jedes Album automatisch!)
       for (const t of tracks) {
-        const albName = (t.album || "").trim();
+        const resolvedFolderName = t.parentId && folderNameCache.has(t.parentId) ? folderNameCache.get(t.parentId) : t.album;
+        const albName = (resolvedFolderName || "").trim();
         if (!albName || ignoredAlbums.has(albName.toLowerCase())) continue;
+
+        // Wenn wir bereits die Alben-Unterordner eines Künstler-Ordners haben, den reinen Künstler-Hauptordner nicht doppelt als Album zeigen
+        if (appState.matchedArtistTitle && albName.toLowerCase() === appState.matchedArtistTitle.toLowerCase() && appState.liveArtistAlbums.length > 0) {
+          continue;
+        }
+
         const key = t.parentId || albName.toLowerCase();
         if (!albumMap.has(key)) {
           albumMap.set(key, {
             id: t.parentId || null,
             title: albName,
-            artist: t.artist,
+            artist: t.artist !== "Unbekannter Künstler" ? t.artist : (appState.matchedArtistTitle || ""),
             coverFileId: t.coverFileId || null,
             tracks: []
           });
@@ -1980,22 +2049,24 @@
         albumMap.get(key).tracks.push(t);
       }
 
-      // 2. Live gefundene Drive-Ordner hinzufügen (falls ein Album-Ordner z.B. "DJ BoBo - Dance with Me" heißt)
+      // 3. Direkt gefundene Ordner aus der Drive-Ordnersuche
       for (const f of appState.liveSearchFolders) {
-        if (!albumMap.has(f.id)) {
+        const isPureArtistFolder = appState.matchedArtistTitle && f.name.toLowerCase() === appState.matchedArtistTitle.toLowerCase() && appState.liveArtistAlbums.length > 0;
+        if (!isPureArtistFolder && !albumMap.has(f.id)) {
           albumMap.set(f.id, {
             id: f.id,
             title: f.name,
-            artist: qLower ? f.name.split(" - ")[0] : "",
+            artist: appState.matchedArtistTitle || (qLower ? f.name.split(" - ")[0] : ""),
             coverFileId: null,
             tracks: []
           });
         }
       }
 
-      // 3. Passende Hauptordner (z.B. Künstler-Ordner "DJ BoBo")
+      // 4. Passende Hauptordner
       for (const f of appState.rootFolders) {
-        if (qLower && f.name.toLowerCase().includes(qLower) && !albumMap.has(f.id)) {
+        const isPureArtistFolder = appState.matchedArtistTitle && f.name.toLowerCase() === appState.matchedArtistTitle.toLowerCase() && appState.liveArtistAlbums.length > 0;
+        if (!isPureArtistFolder && qLower && f.name.toLowerCase().includes(qLower) && !albumMap.has(f.id)) {
           albumMap.set(f.id, {
             id: f.id,
             title: f.name,
@@ -2016,7 +2087,7 @@
 
       const subtitle = album.tracks && album.tracks.length > 0
         ? `${escapeHtml(album.artist)} • ${album.tracks.length} Titel`
-        : escapeHtml(album.artist || "Ordner öffnen");
+        : escapeHtml(album.artist || "Album öffnen");
 
       return `
         <button onclick="${clickHandler}" data-album-cover-query="${escapeAttr(album.title)}" data-album-artist="${escapeAttr(album.artist)}" data-album-cover-id="${escapeAttr(album.coverFileId || "")}" class="group bg-card hover:bg-hover border border-border/50 rounded-xl p-3 text-left flex flex-col gap-2.5 transition">
@@ -2041,7 +2112,7 @@
       // 1. LIVE-ORDNER-ANSICHT (KÜNSTLER -> ALBEN MIT COVER -> LIEDER)
       if (appState.view === "folder") {
         const currentFolder = appState.folderStack[appState.folderStack.length - 1];
-        const parentArtist = appState.folderStack.length >= 2 ? appState.folderStack[appState.folderStack.length - 1].name : "";
+        const parentArtist = appState.folderStack.length >= 1 ? appState.folderStack[appState.folderStack.length - 1].name : "";
         const breadcrumb = appState.folderStack.map((f) => f.name).join(" / ");
         const { folders, tracks } = appState.currentFolderContent;
 
@@ -2179,7 +2250,7 @@
           </div>
         `;
       } else if (appState.view === "search") {
-        // 3. SPOTIFY-SUCHE (OBEN ALBEN MIT COVER-KACHELN, DARUNTER LIEDER)
+        // 3. SPOTIFY-SUCHE (ALBEN MIT COVER-KACHELN + DARUNTER LIEDER)
         const query = (document.getElementById("searchInput")?.value || "").trim();
         const qLower = query.toLowerCase();
 
@@ -2219,15 +2290,17 @@
                 </button>
               `).join("")}
               <span class="text-xs text-neutral-400 ml-auto shrink-0">
-                ${appState.isSearchingLive ? "Suche Alben & Lieder in Google Drive..." : `${albumCards.length} Alben • ${filtered.length.toLocaleString("de-DE")} Titel`}
+                ${appState.isSearchingLive ? "Lade Alben & Lieder aus Google Drive..." : `${albumCards.length} Alben • ${filtered.length.toLocaleString("de-DE")} Titel`}
               </span>
             </div>
 
             ${albumCards.length > 0 ? `
               <div>
-                <h2 class="text-base font-semibold text-white mb-3">Alben & Ordner (${albumCards.length})</h2>
+                <h2 class="text-base font-semibold text-white mb-3">
+                  ${appState.matchedArtistTitle ? `Alben von ${escapeHtml(appState.matchedArtistTitle)}` : "Alben"} (${albumCards.length})
+                </h2>
                 <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
-                  ${albumCards.slice(0, 15).map((alb) => renderAlbumCardHtml(alb, true)).join("")}
+                  ${albumCards.slice(0, 30).map((alb) => renderAlbumCardHtml(alb, true)).join("")}
                 </div>
               </div>
             ` : ""}
