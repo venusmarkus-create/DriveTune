@@ -227,13 +227,13 @@
   </nav>
 
   <!-- MINI-PLAYER-LEISTE UNTEN -->
-  <footer class="bg-card border-t border-border px-3 sm:px-4 pt-2 safe-bottom z-30 shrink-0">
+  <footer class="bg-card border-t border-border px-3 sm:px-4 pt-2.5 safe-bottom z-30 shrink-0">
     <div class="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-3">
 
       <!-- LINKS: COVER, TITEL, KÜNSTLER -->
-      <div class="flex items-center gap-2.5 min-w-0 flex-1 sm:flex-initial sm:w-1/3">
+      <div class="flex items-center gap-2 min-w-0 flex-1 sm:flex-initial sm:w-1/3">
         <div onclick="openNowPlaying()" class="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer group">
-          <div id="playerArt" class="w-10 h-10 rounded-md bg-hover flex items-center justify-center shrink-0 overflow-hidden relative">
+          <div id="playerArt" class="w-11 h-11 rounded-md bg-hover flex items-center justify-center shrink-0 overflow-hidden relative">
             <svg id="playerArtFallback" class="w-5 h-5 text-neutral-400" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
             <img id="playerArtImg" src="" alt="" onerror="handleImgFallback(this, 'playerArtFallback')" class="hidden w-full h-full object-cover" />
           </div>
@@ -245,8 +245,8 @@
             <p id="playerArtist" class="text-[11px] sm:text-xs font-normal text-neutral-400 truncate">Tippen für Cover & Details</p>
           </div>
         </div>
-        <button onclick="toggleCurrentFavorite()" id="playerHeartBtn" aria-label="Favorit" class="p-1 text-neutral-400 hover:text-white transition shrink-0">
-          <svg id="playerHeartIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+        <button onclick="toggleCurrentFavorite()" id="playerHeartBtn" aria-label="Favorit" class="p-1.5 text-neutral-400 hover:text-white transition shrink-0">
+          <svg id="playerHeartIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/>
           </svg>
         </button>
@@ -254,21 +254,21 @@
 
       <!-- MITTE: STEUERUNG & FORTSCHRITTSBALKEN -->
       <div class="flex flex-col items-center gap-1 shrink-0 sm:flex-1 sm:max-w-lg">
-        <div class="flex items-center gap-2 sm:gap-4">
-          <button onclick="toggleShuffle()" id="btnShuffle" aria-label="Shuffle" class="hidden sm:block p-1 text-neutral-400 hover:text-white transition">
+        <div class="flex items-center gap-1.5 sm:gap-4">
+          <button onclick="toggleShuffle()" id="btnShuffle" aria-label="Shuffle" class="hidden sm:block p-1.5 text-neutral-400 hover:text-white transition">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
           </button>
-          <button onclick="prevTrack()" aria-label="Zurück" class="p-1 text-neutral-300 hover:text-white transition">
-            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+          <button onclick="prevTrack()" aria-label="Zurück" class="p-2 text-neutral-200 hover:text-white active:scale-95 transition">
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
           </button>
-          <button onclick="togglePlay()" id="btnPlayPause" aria-label="Play oder Pause" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white hover:scale-105 text-black flex items-center justify-center transition">
-            <svg id="iconPlay" class="w-4 h-4 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-            <svg id="iconPause" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+          <button onclick="togglePlay()" id="btnPlayPause" aria-label="Play oder Pause" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white hover:scale-105 active:scale-95 text-black flex items-center justify-center shadow-md transition">
+            <svg id="iconPlay" class="w-5 h-5 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            <svg id="iconPause" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
           </button>
-          <button onclick="nextTrack(false)" aria-label="Weiter" class="p-1 text-neutral-300 hover:text-white transition">
-            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+          <button onclick="nextTrack(false)" aria-label="Weiter" class="p-2 text-neutral-200 hover:text-white active:scale-95 transition">
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
           </button>
-          <button onclick="cycleRepeat()" id="btnRepeat" aria-label="Repeat" class="hidden sm:block p-1 text-neutral-400 hover:text-white transition relative">
+          <button onclick="cycleRepeat()" id="btnRepeat" aria-label="Repeat" class="hidden sm:block p-1.5 text-neutral-400 hover:text-white transition relative">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 1l4 4-4 4M3 11V9a4 4 0 014-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 01-4 4H3"/></svg>
             <span id="repeatOneDot" class="hidden absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-accent"></span>
           </button>
@@ -283,14 +283,14 @@
 
       <!-- RECHTS: DJ-CROSSFADE, CONNECT, LAUTSTÄRKE -->
       <div class="flex items-center justify-end gap-1.5 sm:gap-3 shrink-0 sm:w-1/3">
-        <button onclick="cycleCrossfade()" id="djCrossfadeBtn" title="DJ-Crossfade umschalten" class="px-2 py-1 rounded-full bg-bg border border-border text-[10px] sm:text-[11px] text-neutral-300 hover:text-white flex items-center gap-1 transition">
-          <span class="text-accent">DJ</span>
+        <button onclick="cycleCrossfade()" id="djCrossfadeBtn" title="DJ-Crossfade umschalten" class="px-2.5 py-1.5 rounded-full bg-bg border border-border text-xs font-medium text-neutral-200 hover:text-white active:scale-95 flex items-center gap-1 transition">
+          <span class="text-accent font-semibold">DJ</span>
           <span id="djCrossfadeLabel">10s</span>
         </button>
 
         <div class="relative">
-          <button onclick="toggleConnectMenu()" id="connectBtn" title="Gerät auswählen" class="p-1.5 rounded-full text-neutral-300 hover:text-white transition flex items-center gap-1">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <button onclick="toggleConnectMenu()" id="connectBtn" title="Gerät auswählen" class="p-2 rounded-full text-neutral-300 hover:text-white transition flex items-center gap-1">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
             </svg>
           </button>
@@ -310,10 +310,10 @@
     </div>
 
     <!-- Mobile Mini-Fortschrittsbalken -->
-    <div class="flex sm:hidden items-center gap-2 mt-1 text-[10px] text-neutral-400">
-      <span id="timeCurrentMob" class="w-7 text-right tabular-nums">0:00</span>
+    <div class="flex sm:hidden items-center gap-2 mt-1.5 text-[11px] text-neutral-400">
+      <span id="timeCurrentMob" class="w-8 text-right tabular-nums">0:00</span>
       <input type="range" id="seekBarMob" min="0" max="100" step="0.1" value="0" oninput="seekAudio(this.value)" class="flex-1" />
-      <span id="timeTotalMob" class="w-7 tabular-nums">0:00</span>
+      <span id="timeTotalMob" class="w-8 tabular-nums">0:00</span>
     </div>
   </footer>
 
@@ -560,6 +560,7 @@
     const trackMap = new Map();
     const coverCache = new Map();
     const albumGroupCoverCache = new Map();
+    const embeddedCoverCache = new Map();
     const artistPhotoCache = new Map();
     const folderNameCache = new Map();
     const folderCoverFileCache = new Map();
@@ -1217,7 +1218,6 @@
         const key = normalizeArtistKey(cleanName);
         if (!key) return;
 
-        // Jeder Künstlerkey darf nur genau 1x aufgenommen werden
         if (!uniqueArtists.has(key)) {
           uniqueArtists.set(key, { name: cleanName, folderId });
         } else if (folderId && !uniqueArtists.get(key).folderId) {
@@ -1800,7 +1800,6 @@
         return albumGroupCoverCache.get(groupKey);
       }
 
-      // 1. Direkt vorhandene Bilddatei im Drive-Ordner laden
       if (coverFileId && hasValidToken()) {
         try {
           const res = await fetch(
@@ -1816,7 +1815,6 @@
         } catch {}
       }
 
-      // 2. Bilddatei aus dem Album-Ordner prüfen
       if (albumFolderId && hasValidToken()) {
         const driveFolderCover = await findDriveImageInFolder(albumFolderId, false);
         if (driveFolderCover) {
@@ -1825,7 +1823,6 @@
         }
       }
 
-      // 3. Eingebettetes Cover aus einer Audiodatei des Albums lesen
       const audioId = sampleTrackId || (albumFolderId ? folderSampleTrackCache.get(albumFolderId) : null);
       if (audioId && hasValidToken()) {
         const embedded = await extractEmbeddedCoverFromDriveFile(audioId);
@@ -1835,7 +1832,6 @@
         }
       }
 
-      // 4. Deezer-Albumsuche mit bereinigtem Künstlernamen & Albumtitel
       const isArtistOnly = !cleanAlbum || cleanAlbum.toLowerCase() === cleanArtist.toLowerCase();
       const query = cleanArtist && cleanArtist !== "Unbekannter Künstler" && cleanArtist !== "Künstler"
         ? (isArtistOnly ? cleanArtist : `${cleanArtist} ${cleanAlbum}`)
@@ -1848,7 +1844,6 @@
           return deezerCover;
         }
 
-        // 5. iTunes-Albumsuche als Ergänzung
         try {
           const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=album&limit=1`);
           if (res.ok) {
@@ -1862,7 +1857,6 @@
         } catch {}
       }
 
-      // 6. Falls ein Albumtitel speziell war, noch mit Künstler + erstem Wort des Albums suchen
       if (!isArtistOnly && cleanArtist && cleanAlbum) {
         const shortAlbum = cleanAlbum.split(/\s+/).slice(0, 2).join(" ");
         if (shortAlbum && shortAlbum.length >= 3) {
@@ -1901,7 +1895,6 @@
       }
 
       const albumEls = Array.from(document.querySelectorAll("[data-album-cover-query]"));
-      // In kleinen Gruppen (max. 4 gleichzeitig) laden, damit APIs nicht drosseln
       const batchSize = 4;
       for (let i = 0; i < albumEls.length; i += batchSize) {
         const batch = albumEls.slice(i, i + batchSize);
@@ -2681,17 +2674,28 @@
                   <span class="inline-block px-2 py-0.5 rounded-full bg-accent/15 text-accent text-[10px] font-semibold uppercase tracking-wider mb-1">Künstler</span>
                   <h1 class="text-2xl sm:text-4xl font-bold text-white truncate">${escapeHtml(ap.name)}</h1>
                   <p class="text-xs text-neutral-400 mt-1">
-                    ${ap.albums.length} Alben • ${ap.tracks.length} Titel ${ap.loading ? "• Aktualisiere..." : ""}
+                    ${ap.tracks.length} Lieder • ${ap.albums.length} Alben ${ap.loading ? "• Aktualisiere..." : ""}
                   </p>
                 </div>
               </div>
 
               ${ap.tracks.length > 0 ? `
                 <button onclick="playTrackFromList(appState.artistPage.tracks, 0, false)" class="px-5 py-2.5 rounded-full bg-accent hover:bg-accentHover text-black font-semibold text-xs sm:text-sm shrink-0 self-start sm:self-end transition">
-                  ▶ Alle abspielen
+                  ▶ Alle Lieder abspielen
                 </button>
               ` : ""}
             </div>
+
+            ${ap.tracks.length > 0 ? `
+              <div>
+                <h2 class="text-lg font-bold text-white mb-2.5">Alle Lieder (${ap.tracks.length})</h2>
+                ${renderTrackList(ap.tracks)}
+              </div>
+            ` : (ap.loading ? `
+              <div class="py-6 text-center text-xs text-neutral-400">Lade Lieder von ${escapeHtml(ap.name)}...</div>
+            ` : `
+              <p class="text-xs text-neutral-400 py-8 text-center">Keine Lieder gefunden.</p>
+            `)}
 
             ${ap.albums.length > 0 ? `
               <div>
@@ -2700,18 +2704,7 @@
                   ${ap.albums.map((alb) => renderAlbumCardHtml(alb, false)).join("")}
                 </div>
               </div>
-            ` : (ap.loading ? `
-              <div class="py-6 text-center text-xs text-neutral-400">Suche Alben von ${escapeHtml(ap.name)}...</div>
-            ` : "")}
-
-            ${ap.tracks.length > 0 ? `
-              <div>
-                <h2 class="text-lg font-bold text-white mb-2.5">Alle Songs (${ap.tracks.length})</h2>
-                ${renderTrackList(ap.tracks)}
-              </div>
-            ` : (ap.loading ? "" : `
-              <p class="text-xs text-neutral-400 py-8 text-center">Keine Titel gefunden.</p>
-            `)}
+            ` : ""}
           </div>
         `;
         return;
@@ -2743,6 +2736,13 @@
             ${appState.loadingFolder ? `
               <div class="py-12 text-center text-xs text-neutral-400">Lade Lieder aus Google Drive...</div>
             ` : `
+              ${tracks.length > 0 ? `
+                <div>
+                  <h2 class="text-sm font-semibold text-white mb-2.5">Lieder (${tracks.length})</h2>
+                  ${renderTrackList(tracks)}
+                </div>
+              ` : ""}
+
               ${folders.length > 0 ? `
                 <div>
                   <h2 class="text-sm font-semibold text-white mb-3">Weitere Ordner / CDs (${folders.length})</h2>
@@ -2751,13 +2751,6 @@
                       renderAlbumCardHtml({ id: f.id, title: f.name, artist: parentArtist, coverFileId: folderCoverFileCache.get(f.id) || null, sampleTrackId: folderSampleTrackCache.get(f.id) || null, tracks: [] }, false)
                     ).join("")}
                   </div>
-                </div>
-              ` : ""}
-
-              ${tracks.length > 0 ? `
-                <div>
-                  <h2 class="text-sm font-semibold text-white mb-2.5">Lieder im Album (${tracks.length})</h2>
-                  ${renderTrackList(tracks)}
                 </div>
               ` : ""}
 
@@ -2901,35 +2894,43 @@
                 </button>
               `).join("")}
               <span class="text-xs text-neutral-400 ml-auto shrink-0">
-                ${appState.isSearchingLive ? "Suche..." : `${filtered.length.toLocaleString("de-DE")} Titel`}
+                ${appState.isSearchingLive ? "Suche..." : `${filtered.length.toLocaleString("de-DE")} Lieder`}
               </span>
             </div>
 
+            <div>
+              ${filtered.length > 0 ? `
+                <div class="flex items-center justify-between gap-2 mb-2">
+                  <h2 class="text-sm font-semibold text-white">Gefundene Lieder (${filtered.length.toLocaleString("de-DE")})</h2>
+                  <button onclick="playTrackFromList(window._currentRenderedList, 0, false)" class="px-3 py-1 rounded-full bg-accent hover:bg-accentHover text-black font-medium text-xs">
+                    ▶ Alle abspielen
+                  </button>
+                </div>
+              ` : ""}
+              ${query.length < 2 && filtered.length === 0
+                ? `<p class="text-xs text-neutral-400 py-8 text-center">Gib einen Künstler oder Song ein – alle gefundenen Lieder erscheinen direkt hier oben.</p>`
+                : renderTrackList(filtered)}
+            </div>
+
             ${artistCards.length > 0 ? `
-              <div class="space-y-1">
+              <div class="pt-2 border-t border-border/50 space-y-1">
+                <h2 class="text-xs font-medium text-neutral-400 mb-1.5">Künstler</h2>
                 ${artistCards.map((art) => `
-                  <button onclick="openSpotifyArtistPage('${escapeAttr(art.name)}', ${art.folderId ? `'${art.folderId}'` : "null"})" data-artist-photo="${escapeAttr(art.name)}" data-artist-folder-id="${escapeAttr(art.folderId || "")}" class="w-full flex items-center gap-3.5 px-2.5 py-2 rounded-xl hover:bg-hover text-left transition">
-                    <div class="w-12 h-12 rounded-full bg-card border border-border/60 overflow-hidden flex items-center justify-center shrink-0">
-                      <div class="album-cover-fallback text-accent text-sm font-bold">
+                  <button onclick="openSpotifyArtistPage('${escapeAttr(art.name)}', ${art.folderId ? `'${art.folderId}'` : "null"})" data-artist-photo="${escapeAttr(art.name)}" data-artist-folder-id="${escapeAttr(art.folderId || "")}" class="w-full flex items-center gap-3 px-2.5 py-2 rounded-xl hover:bg-hover text-left transition">
+                    <div class="w-10 h-10 rounded-full bg-card border border-border/60 overflow-hidden flex items-center justify-center shrink-0">
+                      <div class="album-cover-fallback text-accent text-xs font-bold">
                         ${escapeHtml(art.name.slice(0, 2).toUpperCase())}
                       </div>
                       <img src="" alt="" onerror="handleCardImgError(this)" class="hidden w-full h-full object-cover" />
                     </div>
                     <div class="min-w-0 flex-1">
-                      <p class="text-sm sm:text-base font-medium text-white truncate">${escapeHtml(art.name)}</p>
-                      <p class="text-xs text-neutral-400">Künstler • Alben anzeigen</p>
+                      <p class="text-sm font-medium text-white truncate">${escapeHtml(art.name)}</p>
+                      <p class="text-xs text-neutral-400">Alle Lieder & Alben öffnen</p>
                     </div>
                   </button>
                 `).join("")}
               </div>
             ` : ""}
-
-            <div>
-              ${filtered.length > 0 ? `<h2 class="text-sm font-semibold text-white mb-2">Songs</h2>` : ""}
-              ${query.length < 2 && filtered.length === 0
-                ? `<p class="text-xs text-neutral-400 py-8 text-center">Gib einen Künstler ein – tippe dann auf den Künstler für alle Alben und Lieder.</p>`
-                : renderTrackList(filtered)}
-            </div>
           </div>
         `;
       } else if (appState.view === "library") {
