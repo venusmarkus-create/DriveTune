@@ -492,7 +492,7 @@
     const NAVIDROME_CONFIG = {
       baseUrl: (localStorage.getItem("dt_nd_proxy") || localStorage.getItem("dt_nd_url") || DEFAULT_PROXY_URL).replace(/\/+$/, ""),
       username: localStorage.getItem("dt_nd_user") || "markusvenus",
-      password: localStorage.getItem("dt_nd_pass") || "AReEtqQYuZ",
+      password: localStorage.getItem("dt_nd_pass") || "",
       clientName: "DriveTune",
       apiVersion: "1.16.1"
     };
@@ -512,11 +512,12 @@
       isScanning: false,
       abortScan: false,
       artists: [],
+      groupedArtists: [],
       recentAlbums: [],
       currentAlbum: null,
       currentAlbumTracks: [],
       loadingFolder: false,
-      artistPage: { id: null, name: "", coverId: null, albums: [], tracks: [], loading: false },
+      artistPage: { ids: [], name: "", coverId: null, albums: [], compilations: [], tracks: [], loading: false },
       liveSearchResults: [],
       liveSearchAlbums: [],
       matchedArtists: [],
@@ -552,6 +553,54 @@
     let isStandbyReady = false;
     let crossfadeTriggered = false;
     let fadeInterval = null;
+
+    // --- KÜNSTLER-NORMALISIERUNG & BÜNDELUNG (wie Spotify) ---
+    function normalizeArtistName(name) {
+      let s = String(name || "").trim();
+      s = s.replace(/\s+(feat\.?|ft\.?|featuring|vs\.?|x)\s+.*/i, "");
+      s = s.split(/[\/;&]/)[0];
+      return s.trim().toLowerCase();
+    }
+
+    function displayArtistName(name) {
+      let s = String(name || "").trim();
+      s = s.replace(/\s+(feat\.?|ft\.?|featuring|vs\.?|x)\s+.*/i, "");
+      s = s.split(/[\/;&]/)[0];
+      return s.trim() || name || "Künstler";
+    }
+
+    function isCompilationAlbum(album) {
+      const artist = String(album.artist || "").toLowerCase();
+      const title = String(album.title || "").toLowerCase();
+      if (artist.includes("various") || artist.includes("sampler") || artist.includes("diverse")) return true;
+      if (title.includes("ballermann hits") || title.includes("bravo hits") || title.includes("future trance") || title.includes("megaparty") || title.includes("sampler")) return true;
+      return false;
+    }
+
+    function groupArtists(rawArtists) {
+      const map = new Map();
+      for (const art of rawArtists || []) {
+        const key = normalizeArtistName(art.name);
+        if (!key) continue;
+        const cleanName = displayArtistName(art.name);
+        if (!map.has(key)) {
+          map.set(key, {
+            id: art.id,
+            ids: [art.id],
+            name: cleanName,
+            coverId: art.coverId || null,
+            albumCount: art.albumCount || 0
+          });
+        } else {
+          const entry = map.get(key);
+          if (!entry.ids.includes(art.id)) entry.ids.push(art.id);
+          if (!entry.coverId && art.coverId) entry.coverId = art.coverId;
+          entry.albumCount += art.albumCount || 0;
+          if (art.name.trim().toLowerCase() === key) entry.name = art.name.trim();
+        }
+      }
+      return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, "de"));
+    }
 
     function md5(str) {
       function cmn(q, a, b, x, s, t) {
@@ -715,7 +764,7 @@
         return true;
       } catch (err) {
         updateNavidromeAuthUI(false, "Navidrome Fehler");
-        showStatus(`Navidrome-Fehler: ${err.message} (CORS / Proxy / NordVPN prüfen)`, true);
+        showStatus(`Navidrome-Fehler: ${err.message}`, true);
         return false;
       }
     }
@@ -762,8 +811,8 @@
             artistList.push({ id: art.id, name: art.name, albumCount: art.albumCount || 0, coverId: art.coverArt || null });
           }
         }
-        artistList.sort((a, b) => a.name.localeCompare(b.name, "de"));
         appState.artists = artistList;
+        appState.groupedArtists = groupArtists(artistList);
 
         appState.recentAlbums = (recentRes.albumList2?.album || []).map((alb) => ({
           id: alb.id,
@@ -779,7 +828,7 @@
         if (songs.length > 0 && appState.queue.length === 0) appState.queue = appState.allTracks;
 
         updateSidebarCounters();
-        if (!silent) showStatus(`Navidrome bereit • ${appState.artists.length} Künstler, ${appState.allTracks.length} Titel geladen.`, false);
+        if (!silent) showStatus(`Navidrome bereit • ${appState.groupedArtists.length} Künstler, ${appState.allTracks.length} Titel geladen.`, false);
         else hideStatus();
       } catch (err) {
         showStatus(`Bibliothek-Fehler: ${err.message}`, true);
@@ -818,37 +867,67 @@
       }
     }
 
-    async function openNavidromeArtist(artistId, artistName = "Künstler") {
+    async function openNavidromeArtist(artistIds, artistName = "Künstler") {
+      const ids = Array.isArray(artistIds) ? artistIds : [artistIds];
+      const cleanName = displayArtistName(artistName);
       appState.previousView = appState.view === "artist" ? "search" : appState.view;
       appState.view = "artist";
       appState.visibleLimit = PAGE_SIZE;
-      appState.artistPage = { id: artistId, name: artistName, coverId: null, albums: [], tracks: [], loading: true };
+      appState.artistPage = { ids, name: cleanName, coverId: null, albums: [], compilations: [], tracks: [], loading: true };
       document.getElementById("contentScroll").scrollTop = 0;
       renderCurrentView();
 
       try {
-        const res = await subsonicRequest("getArtist.view", { id: artistId });
-        const art = res.artist || {};
-        const albums = (art.album || []).map((alb) => ({
-          id: alb.id, title: alb.name || alb.title || "Album", artist: art.name || artistName, coverId: alb.coverArt || alb.id, songCount: alb.songCount || 0
-        }));
+        const results = await Promise.all(
+          ids.map(async (id) => {
+            try { return await subsonicRequest("getArtist.view", { id }); }
+            catch { return null; }
+          })
+        );
+
+        const albumMap = new Map();
+        let artistCoverId = null;
+
+        for (const res of results) {
+          const art = res?.artist;
+          if (!art) continue;
+          if (!artistCoverId && art.coverArt) artistCoverId = art.coverArt;
+          for (const alb of (art.album || [])) {
+            if (!albumMap.has(alb.id)) {
+              albumMap.set(alb.id, {
+                id: alb.id,
+                title: alb.name || alb.title || "Album",
+                artist: alb.artist || art.name || cleanName,
+                coverId: alb.coverArt || alb.id,
+                songCount: alb.songCount || 0,
+                year: alb.year || 0
+              });
+            }
+          }
+        }
+
+        const allAlbums = Array.from(albumMap.values()).sort((a, b) => (b.year || 0) - (a.year || 0));
+        const albums = allAlbums.filter((a) => !isCompilationAlbum(a));
+        const compilations = allAlbums.filter((a) => isCompilationAlbum(a));
 
         const trackArrays = await Promise.all(
-          albums.slice(0, 12).map(async (alb) => {
+          allAlbums.slice(0, 12).map(async (alb) => {
             try {
               const aRes = await subsonicRequest("getAlbum.view", { id: alb.id });
               return (aRes.album?.song || []).map((s) => mapSubsonicSong(s, alb.title, alb.id));
             } catch { return []; }
           })
         );
+
         appState.allTracks = Array.from(trackMap.values());
         updateSidebarCounters();
 
         appState.artistPage = {
-          id: artistId,
-          name: art.name || artistName,
-          coverId: art.coverArt || (albums[0]?.coverId || null),
+          ids,
+          name: cleanName,
+          coverId: artistCoverId || (albums[0]?.coverId || allAlbums[0]?.coverId || null),
           albums,
+          compilations,
           tracks: trackArrays.flat(),
           loading: false
         };
@@ -875,9 +954,10 @@
       renderCurrentView();
 
       try {
-        const res = await subsonicRequest("search3.view", { query: q, artistCount: 20, albumCount: 30, songCount: 100 });
+        const res = await subsonicRequest("search3.view", { query: q, artistCount: 40, albumCount: 40, songCount: 150 });
         const sr = res.searchResult3 || {};
-        appState.matchedArtists = (sr.artist || []).map((a) => ({ id: a.id, name: a.name, coverId: a.coverArt || null }));
+        const rawArtists = (sr.artist || []).map((a) => ({ id: a.id, name: a.name, coverId: a.coverArt || null }));
+        appState.matchedArtists = groupArtists(rawArtists);
         appState.liveSearchAlbums = (sr.album || []).map((alb) => ({ id: alb.id, title: alb.name || alb.title || "Album", artist: alb.artist || "Künstler", coverId: alb.coverArt || alb.id }));
         appState.liveSearchResults = (sr.song || []).map((s) => mapSubsonicSong(s));
         appState.allTracks = Array.from(trackMap.values());
@@ -945,8 +1025,9 @@
     function openArtistFromPlayer() {
       const track = appState.queue[appState.currentIndex];
       if (!track) return;
-      const found = appState.artists.find((a) => a.name.toLowerCase() === track.artist.toLowerCase());
-      if (found) { closeNowPlaying(); openNavidromeArtist(found.id, found.name); }
+      const key = normalizeArtistName(track.artist);
+      const found = appState.groupedArtists.find((a) => normalizeArtistName(a.name) === key);
+      if (found) { closeNowPlaying(); openNavidromeArtist(found.ids, found.name); }
     }
 
     function syncNowPlayingModal() {
@@ -1140,7 +1221,7 @@
     function addTrackToPlaylist(plId) { const pl = appState.playlists.find((p) => p.id === plId); if (pl && appState.pendingAddTrackId && !pl.trackIds.includes(appState.pendingAddTrackId)) { pl.trackIds.push(appState.pendingAddTrackId); localStorage.setItem("dt_playlists", JSON.stringify(appState.playlists)); renderSidebarPlaylists(); } closeModal("addToPlaylistModal"); showStatus("Zur Playlist hinzugefügt", false); }
     function renderSidebarPlaylists() { const box = document.getElementById("sidebarPlaylists"); if (!box) return; box.innerHTML = appState.playlists.map((pl) => `<button onclick="openPlaylist('${pl.id}')" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-hover text-xs text-neutral-300 hover:text-white truncate transition">${escapeHtml(pl.name)}</button>`).join(""); }
     function updateSidebarCounters() { const flacCount = appState.allTracks.filter((t) => t.isFlac).length; document.getElementById("sideFavCount").textContent = `${appState.favorites.length} Titel`; document.getElementById("sideFlacCount").textContent = `${flacCount.toLocaleString("de-DE")} Titel`; const c = document.getElementById("cfgCacheCount"); if (c) c.textContent = `Geladene Titel im Speicher: ${appState.allTracks.length.toLocaleString("de-DE")}`; }
-    function clearLibraryCache() { trackMap.clear(); coverUrlCache.clear(); appState.allTracks = []; appState.artists = []; appState.recentAlbums = []; updateSidebarCounters(); renderCurrentView(); showStatus("Lokaler Cache geleert.", false); }
+    function clearLibraryCache() { trackMap.clear(); coverUrlCache.clear(); appState.allTracks = []; appState.artists = []; appState.groupedArtists = []; appState.recentAlbums = []; updateSidebarCounters(); renderCurrentView(); showStatus("Lokaler Cache geleert.", false); }
 
     function switchView(view) { appState.view = view; appState.visibleLimit = PAGE_SIZE; document.querySelectorAll(".desk-nav").forEach((el) => { const a = el.id === `nav-desk-${view}`; el.classList.toggle("bg-hover", a); el.classList.toggle("text-white", a); el.classList.toggle("text-neutral-400", !a); }); document.querySelectorAll(".mob-nav").forEach((el) => { const a = el.id === `nav-mob-${view}`; el.classList.toggle("text-white", a); el.classList.toggle("text-neutral-400", !a); }); renderCurrentView(); hydrateVisibleCovers(); }
     function openCollection(type) { appState.collection = type === "favorites" ? { title: "Lieblingssongs", subtitle: `${appState.favorites.length} Titel`, tracks: appState.allTracks.filter((t) => appState.favorites.includes(t.id)) } : { title: "FLAC Lossless", subtitle: "Lossless-Titel", tracks: appState.allTracks.filter((t) => t.isFlac) }; appState.view = "collection"; appState.visibleLimit = PAGE_SIZE; renderCurrentView(); hydrateVisibleCovers(); }
@@ -1168,6 +1249,22 @@
       `;
     }
 
+    function renderArtistCardHtml(art) {
+      const idsJson = escapeAttr(JSON.stringify(art.ids || [art.id]));
+      return `
+        <button onclick='openNavidromeArtist(${idsJson}, "${escapeAttr(art.name)}")' data-cover-id="${escapeAttr(art.coverId || "")}" class="bg-card hover:bg-hover border border-border/50 rounded-xl p-3 text-left flex items-center gap-3 transition">
+          <div class="w-12 h-12 rounded-full bg-bg border border-accent/40 overflow-hidden flex items-center justify-center text-xs font-bold text-accent shrink-0 relative">
+            <span class="album-cover-fallback">${escapeHtml((art.name || "ND").slice(0, 2).toUpperCase())}</span>
+            <img src="" alt="" onerror="handleCardImgError(this)" class="hidden w-full h-full object-cover" />
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-medium text-white truncate">${escapeHtml(art.name)}</p>
+            <p class="text-[11px] text-neutral-400">Künstler</p>
+          </div>
+        </button>
+      `;
+    }
+
     function renderCurrentView() {
       const container = document.getElementById("viewContainer");
       if (!container) return;
@@ -1180,13 +1277,37 @@
 
       if (appState.view === "artist") {
         const ap = appState.artistPage;
-        container.innerHTML = `<div class="space-y-6"><div class="bg-gradient-to-b from-neutral-800/90 to-card border border-border/60 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4"><div class="flex items-center gap-4 min-w-0"><div data-cover-id="${escapeAttr(ap.coverId || "")}" class="w-20 h-20 sm:w-28 sm:h-28 rounded-full bg-bg border-2 border-accent/60 overflow-hidden flex items-center justify-center shrink-0 shadow-xl"><div class="album-cover-fallback text-accent text-2xl sm:text-3xl font-bold">${escapeHtml((ap.name || "ND").slice(0, 2).toUpperCase())}</div><img src="" alt="" onerror="handleCardImgError(this)" class="hidden w-full h-full object-cover" /></div><div class="min-w-0"><button onclick="switchView(appState.previousView || 'search')" class="text-xs text-accent hover:underline mb-1.5">← Zurück</button><span class="inline-block px-2 py-0.5 rounded-full bg-accent/15 text-accent text-[10px] font-semibold uppercase tracking-wider mb-1">Künstler</span><h1 class="text-2xl sm:text-4xl font-bold text-white truncate">${escapeHtml(ap.name)}</h1><p class="text-xs text-neutral-400 mt-1">${ap.tracks.length} Lieder • ${ap.albums.length} Alben ${ap.loading ? "• Lade..." : ""}</p></div></div>${ap.tracks.length > 0 ? `<button onclick="playTrackFromList(appState.artistPage.tracks, 0, false)" class="px-5 py-2.5 rounded-full bg-accent hover:bg-accentHover text-black font-semibold text-xs sm:text-sm shrink-0">▶ Alle abspielen</button>` : ""}</div>${ap.albums.length > 0 ? `<div><h2 class="text-lg font-bold text-white mb-3">Alben (${ap.albums.length})</h2><div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">${ap.albums.map(renderAlbumCardHtml).join("")}</div></div>` : ""}${ap.tracks.length > 0 ? `<div><h2 class="text-lg font-bold text-white mb-2.5">Lieder (${ap.tracks.length})</h2>${renderTrackList(ap.tracks)}</div>` : ""}</div>`;
+        container.innerHTML = `
+          <div class="space-y-6">
+            <div class="bg-gradient-to-b from-neutral-800/90 to-card border border-border/60 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div class="flex items-center gap-4 min-w-0">
+                <div data-cover-id="${escapeAttr(ap.coverId || "")}" class="w-20 h-20 sm:w-28 sm:h-28 rounded-full bg-bg border-2 border-accent/60 overflow-hidden flex items-center justify-center shrink-0 shadow-xl">
+                  <div class="album-cover-fallback text-accent text-2xl sm:text-3xl font-bold">${escapeHtml((ap.name || "ND").slice(0, 2).toUpperCase())}</div>
+                  <img src="" alt="" onerror="handleCardImgError(this)" class="hidden w-full h-full object-cover" />
+                </div>
+                <div class="min-w-0">
+                  <button onclick="switchView(appState.previousView || 'search')" class="text-xs text-accent hover:underline mb-1.5">← Zurück</button>
+                  <span class="inline-block px-2 py-0.5 rounded-full bg-accent/15 text-accent text-[10px] font-semibold uppercase tracking-wider mb-1">Künstler</span>
+                  <h1 class="text-2xl sm:text-4xl font-bold text-white truncate">${escapeHtml(ap.name)}</h1>
+                  <p class="text-xs text-neutral-400 mt-1">${ap.albums.length} Alben • ${ap.compilations.length} Sampler ${ap.loading ? "• Lade..." : ""}</p>
+                </div>
+              </div>
+              ${ap.tracks.length > 0 ? `<button onclick="playTrackFromList(appState.artistPage.tracks, 0, false)" class="px-5 py-2.5 rounded-full bg-accent hover:bg-accentHover text-black font-semibold text-xs sm:text-sm shrink-0">▶ Alle abspielen</button>` : ""}
+            </div>
+
+            ${ap.albums.length > 0 ? `<div><h2 class="text-lg font-bold text-white mb-3">Alben (${ap.albums.length})</h2><div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">${ap.albums.map(renderAlbumCardHtml).join("")}</div></div>` : ""}
+
+            ${ap.compilations.length > 0 ? `<div><h2 class="text-base font-semibold text-neutral-300 mb-3">Erscheint auf / Sampler (${ap.compilations.length})</h2><div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">${ap.compilations.map(renderAlbumCardHtml).join("")}</div></div>` : ""}
+
+            ${ap.tracks.length > 0 ? `<div><h2 class="text-lg font-bold text-white mb-2.5">Lieder (${ap.tracks.length})</h2>${renderTrackList(ap.tracks)}</div>` : ""}
+          </div>
+        `;
         return;
       }
 
       if (appState.view === "home") {
         const flacCount = appState.allTracks.filter((t) => t.isFlac).length;
-        container.innerHTML = `<div class="space-y-6"><div class="flex items-center justify-between gap-2"><h1 class="text-xl sm:text-2xl font-semibold text-white">Navidrome Bibliothek</h1><button onclick="syncNavidromeLibrary(false)" class="px-3 py-1.5 rounded-full bg-card hover:bg-hover border border-border text-xs text-neutral-300">Neu synchronisieren</button></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-3"><button onclick="openCollection('favorites')" class="bg-card hover:bg-hover border border-border/60 rounded-xl p-3.5 text-left transition"><p class="text-xs text-neutral-400">Favoriten</p><p class="text-lg font-medium text-white mt-0.5">${appState.favorites.length}</p></button><button onclick="openCollection('flac')" class="bg-card hover:bg-hover border border-border/60 rounded-xl p-3.5 text-left transition"><p class="text-xs text-accent">FLAC Lossless</p><p class="text-lg font-medium text-white mt-0.5">${flacCount.toLocaleString("de-DE")}</p></button><div class="bg-card border border-border/60 rounded-xl p-3.5"><p class="text-xs text-neutral-400">Künstler</p><p class="text-lg font-medium text-white mt-0.5">${appState.artists.length.toLocaleString("de-DE")}</p></div><button onclick="appState.allTracks.length > 0 ? playTrackFromList(appState.allTracks, Math.floor(Math.random() * appState.allTracks.length), false) : switchView('search')" class="bg-accent hover:bg-accentHover text-black rounded-xl p-3.5 text-left transition"><p class="text-xs font-medium opacity-80">Schnellstart</p><p class="text-base font-semibold mt-0.5">${appState.allTracks.length > 0 ? "▶ Zufallsmix" : "🔍 Suchen"}</p></button></div>${appState.recentAlbums.length > 0 ? `<div><h2 class="text-base font-medium text-white mb-3">Zuletzt hinzugefügte Alben</h2><div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">${appState.recentAlbums.slice(0, 15).map(renderAlbumCardHtml).join("")}</div></div>` : `<div class="bg-card border border-border rounded-2xl p-6 text-center space-y-3"><p class="text-sm text-neutral-300">Noch keine Navidrome-Daten geladen.</p><button onclick="openSettingsModal()" class="px-4 py-2 rounded-full bg-accent text-black font-medium text-xs">Zugangsdaten prüfen</button></div>`}${appState.allTracks.length > 0 ? `<div><h2 class="text-base font-medium text-white mb-2.5">Titel (${appState.allTracks.length.toLocaleString("de-DE")})</h2>${renderTrackList(appState.allTracks.slice(0, 50))}</div>` : ""}</div>`;
+        container.innerHTML = `<div class="space-y-6"><div class="flex items-center justify-between gap-2"><h1 class="text-xl sm:text-2xl font-semibold text-white">Navidrome Bibliothek</h1><button onclick="syncNavidromeLibrary(false)" class="px-3 py-1.5 rounded-full bg-card hover:bg-hover border border-border text-xs text-neutral-300">Neu synchronisieren</button></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-3"><button onclick="openCollection('favorites')" class="bg-card hover:bg-hover border border-border/60 rounded-xl p-3.5 text-left transition"><p class="text-xs text-neutral-400">Favoriten</p><p class="text-lg font-medium text-white mt-0.5">${appState.favorites.length}</p></button><button onclick="openCollection('flac')" class="bg-card hover:bg-hover border border-border/60 rounded-xl p-3.5 text-left transition"><p class="text-xs text-accent">FLAC Lossless</p><p class="text-lg font-medium text-white mt-0.5">${flacCount.toLocaleString("de-DE")}</p></button><div class="bg-card border border-border/60 rounded-xl p-3.5"><p class="text-xs text-neutral-400">Künstler</p><p class="text-lg font-medium text-white mt-0.5">${appState.groupedArtists.length.toLocaleString("de-DE")}</p></div><button onclick="appState.allTracks.length > 0 ? playTrackFromList(appState.allTracks, Math.floor(Math.random() * appState.allTracks.length), false) : switchView('search')" class="bg-accent hover:bg-accentHover text-black rounded-xl p-3.5 text-left transition"><p class="text-xs font-medium opacity-80">Schnellstart</p><p class="text-base font-semibold mt-0.5">${appState.allTracks.length > 0 ? "▶ Zufallsmix" : "🔍 Suchen"}</p></button></div>${appState.recentAlbums.length > 0 ? `<div><h2 class="text-base font-medium text-white mb-3">Zuletzt hinzugefügte Alben</h2><div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">${appState.recentAlbums.slice(0, 15).map(renderAlbumCardHtml).join("")}</div></div>` : `<div class="bg-card border border-border rounded-2xl p-6 text-center space-y-3"><p class="text-sm text-neutral-300">Noch keine Navidrome-Daten geladen.</p><button onclick="openSettingsModal()" class="px-4 py-2 rounded-full bg-accent text-black font-medium text-xs">Zugangsdaten prüfen</button></div>`}${appState.allTracks.length > 0 ? `<div><h2 class="text-base font-medium text-white mb-2.5">Titel (${appState.allTracks.length.toLocaleString("de-DE")})</h2>${renderTrackList(appState.allTracks.slice(0, 50))}</div>` : ""}</div>`;
         return;
       }
 
@@ -1194,14 +1315,24 @@
         let tracks = appState.liveSearchResults;
         if (appState.searchFilter === "flac") tracks = tracks.filter((t) => t.isFlac);
         if (appState.searchFilter === "mp3") tracks = tracks.filter((t) => !t.isFlac);
-        container.innerHTML = `<div class="space-y-4"><div class="flex items-center gap-2 overflow-x-auto no-scrollbar">${["all", "flac", "mp3"].map((id) => `<button onclick="setSearchFilter('${id}')" class="px-3 py-1.5 rounded-full text-xs font-medium transition shrink-0 ${appState.searchFilter === id ? "bg-accent text-black" : "bg-card text-neutral-300 hover:bg-hover"}">${id === "all" ? "Alle" : id === "flac" ? "FLAC Lossless" : "MP3 / Standard"}</button>`).join("")}<span class="text-xs text-neutral-400 ml-auto">${appState.isSearchingLive ? "Suche..." : `${tracks.length} Lieder`}</span></div>${appState.matchedArtists.length > 0 ? `<div><h2 class="text-xs font-medium text-neutral-400 mb-2">Künstler</h2><div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">${appState.matchedArtists.map((art) => `<button onclick="openNavidromeArtist('${art.id}', '${escapeAttr(art.name)}')" class="bg-card hover:bg-hover rounded-xl p-3 text-left flex items-center gap-3"><div class="w-9 h-9 rounded-full bg-accent/15 text-accent flex items-center justify-center text-xs font-bold shrink-0">${escapeHtml(art.name.slice(0, 2).toUpperCase())}</div><span class="text-sm font-medium text-white truncate">${escapeHtml(art.name)}</span></button>`).join("")}</div></div>` : ""}${appState.liveSearchAlbums.length > 0 ? `<div><h2 class="text-xs font-medium text-neutral-400 mb-2">Alben</h2><div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">${appState.liveSearchAlbums.map(renderAlbumCardHtml).join("")}</div></div>` : ""}<div><h2 class="text-sm font-semibold text-white mb-2">Lieder</h2>${renderTrackList(tracks)}</div></div>`;
+        container.innerHTML = `
+          <div class="space-y-5">
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+              ${["all", "flac", "mp3"].map((id) => `<button onclick="setSearchFilter('${id}')" class="px-3 py-1.5 rounded-full text-xs font-medium transition shrink-0 ${appState.searchFilter === id ? "bg-accent text-black" : "bg-card text-neutral-300 hover:bg-hover"}">${id === "all" ? "Alle" : id === "flac" ? "FLAC Lossless" : "MP3 / Standard"}</button>`).join("")}
+              <span class="text-xs text-neutral-400 ml-auto">${appState.isSearchingLive ? "Suche..." : `${appState.matchedArtists.length} Künstler • ${appState.liveSearchAlbums.length} Alben • ${tracks.length} Lieder`}</span>
+            </div>
+            ${appState.matchedArtists.length > 0 ? `<div><h2 class="text-sm font-semibold text-white mb-2.5">Künstler</h2><div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">${appState.matchedArtists.map(renderArtistCardHtml).join("")}</div></div>` : ""}
+            ${appState.liveSearchAlbums.length > 0 ? `<div><h2 class="text-sm font-semibold text-white mb-2.5">Alben</h2><div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">${appState.liveSearchAlbums.map(renderAlbumCardHtml).join("")}</div></div>` : ""}
+            <div><h2 class="text-sm font-semibold text-white mb-2.5">Lieder</h2>${renderTrackList(tracks)}</div>
+          </div>
+        `;
         return;
       }
 
       if (appState.view === "library") {
         let bodyHtml = "";
         if (appState.libraryTab === "albums") bodyHtml = `<div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">${appState.recentAlbums.slice(0, appState.visibleLimit).map(renderAlbumCardHtml).join("")}</div>`;
-        else if (appState.libraryTab === "artists") bodyHtml = `<div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">${appState.artists.slice(0, appState.visibleLimit).map((art) => `<button onclick="openNavidromeArtist('${art.id}', '${escapeAttr(art.name)}')" class="bg-card hover:bg-hover rounded-xl p-3 text-left flex items-center gap-3"><div class="w-9 h-9 rounded-full bg-accent/15 text-accent flex items-center justify-center text-xs font-bold shrink-0">${escapeHtml(art.name.slice(0, 2).toUpperCase())}</div><span class="text-sm font-medium text-white truncate">${escapeHtml(art.name)}</span></button>`).join("")}</div>`;
+        else if (appState.libraryTab === "artists") bodyHtml = `<div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">${appState.groupedArtists.slice(0, appState.visibleLimit).map(renderArtistCardHtml).join("")}</div>`;
         else bodyHtml = `<div class="grid grid-cols-1 sm:grid-cols-3 gap-3"><button onclick="openNewPlaylistModal()" class="bg-card hover:bg-hover border border-dashed border-border rounded-xl p-4 text-left flex items-center gap-3"><span class="w-10 h-10 rounded-lg bg-bg flex items-center justify-center text-lg">+</span><div><p class="text-sm font-medium text-white">Neue Playlist</p><p class="text-xs text-neutral-400">Eigene Liste anlegen</p></div></button>${appState.playlists.map((pl) => `<button onclick="openPlaylist('${pl.id}')" class="bg-card hover:bg-hover rounded-xl p-4 text-left"><p class="text-sm font-medium text-white truncate">${escapeHtml(pl.name)}</p><p class="text-xs text-neutral-400 mt-1">${pl.trackIds.length} Titel</p></button>`).join("")}</div>`;
         container.innerHTML = `<div class="space-y-4"><div class="flex items-center gap-2">${[["albums", "Alben"], ["artists", "Künstler"], ["playlists", "Playlists"]].map(([id, label]) => `<button onclick="setLibraryTab('${id}')" class="px-3.5 py-1.5 rounded-full text-xs font-medium transition ${appState.libraryTab === id ? "bg-accent text-black" : "bg-card text-neutral-300 hover:bg-hover"}">${label}</button>`).join("")}</div>${bodyHtml}</div>`;
         return;
