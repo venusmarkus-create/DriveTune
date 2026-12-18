@@ -405,8 +405,8 @@
 
       <div class="space-y-3 text-xs">
         <div>
-          <label class="block text-neutral-400 mb-1">Navidrome Basis-URL (ohne /app/...)</label>
-          <input type="text" id="cfgBaseUrl" placeholder="https://markusvenus.zeus.bysh.me" class="w-full px-3 py-2 rounded-xl bg-bg border border-border text-white focus:outline-none focus:border-accent" />
+          <label class="block text-neutral-400 mb-1">Proxy / Basis-URL (Cloudflare Worker)</label>
+          <input type="text" id="cfgBaseUrl" placeholder="https://drivetune-proxy.venus-markus.workers.dev" class="w-full px-3 py-2 rounded-xl bg-bg border border-border text-white focus:outline-none focus:border-accent" />
         </div>
 
         <div class="grid grid-cols-2 gap-2.5">
@@ -488,8 +488,9 @@
   </div>
 
   <script>
+    const DEFAULT_PROXY_URL = "https://drivetune-proxy.venus-markus.workers.dev";
     const NAVIDROME_CONFIG = {
-      baseUrl: (localStorage.getItem("dt_nd_url") || "https://markusvenus.zeus.bysh.me").replace(/\/+$/, ""),
+      baseUrl: (localStorage.getItem("dt_nd_proxy") || localStorage.getItem("dt_nd_url") || DEFAULT_PROXY_URL).replace(/\/+$/, ""),
       username: localStorage.getItem("dt_nd_user") || "markusvenus",
       password: localStorage.getItem("dt_nd_pass") || "AReEtqQYuZ",
       clientName: "DriveTune",
@@ -707,14 +708,14 @@
 
     async function testNavidromeConnection(showToast = true) {
       try {
-        showStatus("Verbinde mit Navidrome...", false);
+        showStatus("Verbinde über Proxy mit Navidrome...", false);
         const ping = await subsonicRequest("ping.view");
         updateNavidromeAuthUI(true, `ND v${ping.version || "OK"}`);
         if (showToast) showStatus(`Navidrome verbunden (${NAVIDROME_CONFIG.baseUrl})`, false);
         return true;
       } catch (err) {
         updateNavidromeAuthUI(false, "Navidrome Fehler");
-        showStatus(`Navidrome-Fehler: ${err.message} (CORS / NordVPN prüfen)`, true);
+        showStatus(`Navidrome-Fehler: ${err.message} (CORS / Proxy / NordVPN prüfen)`, true);
         return false;
       }
     }
@@ -1233,7 +1234,7 @@
     function hideStatus() { document.getElementById("statusBar").classList.add("hidden"); }
     function openSettingsModal(errorMsg = "") { document.getElementById("cfgBaseUrl").value = NAVIDROME_CONFIG.baseUrl; document.getElementById("cfgUsername").value = NAVIDROME_CONFIG.username; document.getElementById("cfgPassword").value = NAVIDROME_CONFIG.password; document.getElementById("cfgCrossfade").value = String(appState.crossfadeSec); document.getElementById("cfgSpeaker").value = appState.speaker; updateSidebarCounters(); const banner = document.getElementById("settingsErrorBanner"); if (errorMsg) { banner.textContent = errorMsg; banner.classList.remove("hidden"); } else banner.classList.add("hidden"); const m = document.getElementById("settingsModal"); m.classList.remove("hidden"); m.classList.add("flex"); }
     function closeModal(id) { const m = document.getElementById(id); m.classList.add("hidden"); m.classList.remove("flex"); }
-    function saveSettings(action) { NAVIDROME_CONFIG.baseUrl = (document.getElementById("cfgBaseUrl").value.trim() || NAVIDROME_CONFIG.baseUrl).replace(/\/+$/, ""); NAVIDROME_CONFIG.username = document.getElementById("cfgUsername").value.trim() || NAVIDROME_CONFIG.username; NAVIDROME_CONFIG.password = document.getElementById("cfgPassword").value || NAVIDROME_CONFIG.password; appState.crossfadeSec = Number(document.getElementById("cfgCrossfade").value); appState.speaker = document.getElementById("cfgSpeaker").value; localStorage.setItem("dt_nd_url", NAVIDROME_CONFIG.baseUrl); localStorage.setItem("dt_nd_user", NAVIDROME_CONFIG.username); localStorage.setItem("dt_nd_pass", NAVIDROME_CONFIG.password); localStorage.setItem("dt_crossfade", String(appState.crossfadeSec)); localStorage.setItem("dt_speaker", appState.speaker); coverUrlCache.clear(); updateCrossfadeUI(); renderSpeakerOptions(); syncNowPlayingModal(); closeModal("settingsModal"); if (action === "ping") testNavidromeConnection(true); else syncNavidromeLibrary(false); }
+    function saveSettings(action) { NAVIDROME_CONFIG.baseUrl = (document.getElementById("cfgBaseUrl").value.trim() || DEFAULT_PROXY_URL).replace(/\/+$/, ""); NAVIDROME_CONFIG.username = document.getElementById("cfgUsername").value.trim() || NAVIDROME_CONFIG.username; NAVIDROME_CONFIG.password = document.getElementById("cfgPassword").value || NAVIDROME_CONFIG.password; appState.crossfadeSec = Number(document.getElementById("cfgCrossfade").value); appState.speaker = document.getElementById("cfgSpeaker").value; localStorage.setItem("dt_nd_proxy", NAVIDROME_CONFIG.baseUrl); localStorage.setItem("dt_nd_url", NAVIDROME_CONFIG.baseUrl); localStorage.setItem("dt_nd_user", NAVIDROME_CONFIG.username); localStorage.setItem("dt_nd_pass", NAVIDROME_CONFIG.password); localStorage.setItem("dt_crossfade", String(appState.crossfadeSec)); localStorage.setItem("dt_speaker", appState.speaker); coverUrlCache.clear(); updateCrossfadeUI(); renderSpeakerOptions(); syncNowPlayingModal(); closeModal("settingsModal"); if (action === "ping") testNavidromeConnection(true); else syncNavidromeLibrary(false); }
     function escapeHtml(str) { return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
     function escapeAttr(str) { return String(str || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"); }
   </script>
