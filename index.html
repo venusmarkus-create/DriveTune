@@ -517,7 +517,7 @@
       currentAlbum: null,
       currentAlbumTracks: [],
       loadingFolder: false,
-      artistPage: { ids: [], name: "", coverId: null, albums: [], compilations: [], tracks: [], loading: false },
+      artistPage: { ids: [], name: "", coverId: null, albums: [], tracks: [], loading: false },
       liveSearchResults: [],
       liveSearchAlbums: [],
       matchedArtists: [],
@@ -575,7 +575,7 @@
       const title = String(album.title || "").toLowerCase();
 
       if (/(various|sampler|diverse|compilation)/i.test(String(album.artist || ""))) return false;
-      if (/(chart|charts|bravo hits|ballermann hits|future trance|megaparty|sampler|best of the|die ultimative|just the best|club sounds|dream dance|kuschelrock|hits \d{4})/i.test(title)) {
+      if (/(chart|charts|bravo|ballermann|future trance|megaparty|sampler|die ultimative|just the best|club sounds|dream dance|kuschelrock|hits|party|sommerhits|winterhits|mega|vol\.\s*\d|volume\s*\d|cd\s*\d)/i.test(title)) {
         return false;
       }
 
@@ -777,10 +777,12 @@
     function mapSubsonicSong(song, fallbackAlbum = "Album", fallbackAlbumId = null) {
       const ext = String(song.suffix || "mp3").toLowerCase();
       const isFlac = ext === "flac" || ext === "wav" || ext === "alac";
+      const albumId = song.albumId || fallbackAlbumId || null;
       const track = {
         id: song.id,
-        albumId: song.albumId || fallbackAlbumId || null,
-        coverId: song.coverArt || song.albumId || null,
+        albumId,
+        coverId: song.coverArt || albumId || null,
+        fallbackCoverId: albumId || null,
         title: song.title || "Unbekannter Titel",
         artist: song.artist || "Unbekannter Künstler",
         album: song.album || fallbackAlbum,
@@ -824,6 +826,7 @@
           title: alb.name || alb.title || "Album",
           artist: alb.artist || "Künstler",
           coverId: alb.coverArt || alb.id,
+          fallbackCoverId: alb.id,
           songCount: alb.songCount || 0,
           year: alb.year || ""
         }));
@@ -878,7 +881,7 @@
       appState.previousView = appState.view === "artist" ? "search" : appState.view;
       appState.view = "artist";
       appState.visibleLimit = PAGE_SIZE;
-      appState.artistPage = { ids, name: cleanName, coverId: null, albums: [], compilations: [], tracks: [], loading: true };
+      appState.artistPage = { ids, name: cleanName, coverId: null, albums: [], tracks: [], loading: true };
       document.getElementById("contentScroll").scrollTop = 0;
       renderCurrentView();
 
@@ -904,6 +907,7 @@
                 title: alb.name || alb.title || "Album",
                 artist: alb.artist || art.name || cleanName,
                 coverId: alb.coverArt || alb.id,
+                fallbackCoverId: alb.id,
                 songCount: alb.songCount || 0,
                 year: alb.year || 0
               });
@@ -912,11 +916,11 @@
         }
 
         const allAlbums = Array.from(albumMap.values()).sort((a, b) => (b.year || 0) - (a.year || 0));
+        // Nur echte Studioalben anzeigen – Sampler & Charts komplett ausblenden
         const albums = allAlbums.filter((a) => isStrictArtistAlbum(a, cleanName));
-        const compilations = allAlbums.filter((a) => !isStrictArtistAlbum(a, cleanName));
 
         const trackArrays = await Promise.all(
-          allAlbums.slice(0, 12).map(async (alb) => {
+          albums.slice(0, 12).map(async (alb) => {
             try {
               const aRes = await subsonicRequest("getAlbum.view", { id: alb.id });
               return (aRes.album?.song || []).map((s) => mapSubsonicSong(s, alb.title, alb.id));
@@ -932,7 +936,6 @@
           name: cleanName,
           coverId: artistCoverId || (albums[0]?.coverId || allAlbums[0]?.coverId || null),
           albums,
-          compilations,
           tracks: trackArrays.flat(),
           loading: false
         };
@@ -966,8 +969,33 @@
           a.name.toLowerCase().includes(q.toLowerCase()) ||
           q.toLowerCase().includes(a.name.toLowerCase())
         );
-        appState.liveSearchAlbums = (sr.album || []).map((alb) => ({ id: alb.id, title: alb.name || alb.title || "Album", artist: alb.artist || "Künstler", coverId: alb.coverArt || alb.id }));
-        appState.liveSearchResults = (sr.song || []).map((s) => mapSubsonicSong(s));
+
+        // Alben sowohl aus sr.album als auch aus den gefundenen Songs ableiten (für "Ballermann Hits" usw.)
+        const albumMap = new Map();
+        for (const alb of (sr.album || [])) {
+          albumMap.set(alb.id, {
+            id: alb.id,
+            title: alb.name || alb.title || "Album",
+            artist: alb.artist || "Künstler",
+            coverId: alb.coverArt || alb.id,
+            fallbackCoverId: alb.id
+          });
+        }
+        const songs = (sr.song || []).map((s) => mapSubsonicSong(s));
+        for (const s of songs) {
+          if (s.albumId && !albumMap.has(s.albumId)) {
+            albumMap.set(s.albumId, {
+              id: s.albumId,
+              title: s.album || "Album",
+              artist: s.artist || "Sampler",
+              coverId: s.coverId || s.albumId,
+              fallbackCoverId: s.albumId
+            });
+          }
+        }
+        appState.liveSearchAlbums = Array.from(albumMap.values());
+        appState.liveSearchResults = songs;
+
         appState.allTracks = Array.from(trackMap.values());
         updateSidebarCounters();
       } catch (err) {
@@ -980,8 +1008,15 @@
     }
 
     function handleCardImgError(imgEl) {
+      const parent = imgEl.parentElement;
+      const fallbackId = parent?.getAttribute("data-fallback-cover-id") || parent?.closest("[data-fallback-cover-id]")?.getAttribute("data-fallback-cover-id");
+      if (fallbackId && imgEl.dataset.retried !== "1") {
+        imgEl.dataset.retried = "1";
+        imgEl.src = getCoverArtUrl(fallbackId, 300);
+        return;
+      }
       imgEl.classList.add("hidden");
-      const fb = imgEl.parentElement?.querySelector(".album-cover-fallback");
+      const fb = parent?.querySelector(".album-cover-fallback");
       if (fb) fb.classList.remove("hidden");
     }
 
@@ -994,11 +1029,14 @@
     function hydrateVisibleCovers() {
       for (const el of document.querySelectorAll("[data-cover-id]")) {
         const coverId = el.getAttribute("data-cover-id");
-        if (!coverId) continue;
-        const url = getCoverArtUrl(coverId, 300);
+        const fallbackCoverId = el.getAttribute("data-fallback-cover-id");
+        const idToUse = coverId || fallbackCoverId;
+        if (!idToUse) continue;
+        const url = getCoverArtUrl(idToUse, 300);
         const img = el.querySelector("img");
         const fb = el.querySelector(".album-cover-fallback");
         if (img && url) {
+          img.loading = "lazy";
           img.src = url;
           img.classList.remove("hidden");
           if (fb) fb.classList.add("hidden");
@@ -1086,7 +1124,7 @@
       appState.currentIndex = nextIdx;
       updatePlayerBar(track);
       syncNowPlayingModal();
-      applyCoverToUI(getCoverArtUrl(track.coverId, 600), track);
+      applyCoverToUI(getCoverArtUrl(track.coverId || track.fallbackCoverId, 600), track);
 
       standbyDeck.volume = 0;
       standbyDeck.play().catch(() => {});
@@ -1148,7 +1186,7 @@
       resetPreloadState();
       updatePlayerBar(track);
       syncNowPlayingModal();
-      applyCoverToUI(getCoverArtUrl(track.coverId, 600), track);
+      applyCoverToUI(getCoverArtUrl(track.coverId || track.fallbackCoverId, 600), track);
 
       const streamUrl = getStreamUrl(track.id);
       try {
@@ -1242,7 +1280,7 @@
 
     function renderAlbumCardHtml(alb) {
       return `
-        <button onclick="openNavidromeAlbum('${alb.id}', '${escapeAttr(alb.title)}', '${escapeAttr(alb.artist)}')" data-cover-id="${escapeAttr(alb.coverId || alb.id || "")}" class="group bg-card hover:bg-hover border border-border/50 rounded-xl p-3 text-left flex flex-col gap-2.5 transition">
+        <button onclick="openNavidromeAlbum('${alb.id}', '${escapeAttr(alb.title)}', '${escapeAttr(alb.artist)}')" data-cover-id="${escapeAttr(alb.coverId || alb.id || "")}" data-fallback-cover-id="${escapeAttr(alb.fallbackCoverId || alb.id || "")}" class="group bg-card hover:bg-hover border border-border/50 rounded-xl p-3 text-left flex flex-col gap-2.5 transition">
           <div class="w-full aspect-square rounded-lg bg-bg border border-border/60 overflow-hidden flex items-center justify-center relative">
             <div class="album-cover-fallback flex flex-col items-center justify-center text-neutral-500 p-2 text-center">
               <svg class="w-10 h-10 text-accent/80 mb-1" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
@@ -1297,15 +1335,13 @@
                   <button onclick="switchView(appState.previousView || 'search')" class="text-xs text-accent hover:underline mb-1.5">← Zurück</button>
                   <span class="inline-block px-2 py-0.5 rounded-full bg-accent/15 text-accent text-[10px] font-semibold uppercase tracking-wider mb-1">Künstler</span>
                   <h1 class="text-2xl sm:text-4xl font-bold text-white truncate">${escapeHtml(ap.name)}</h1>
-                  <p class="text-xs text-neutral-400 mt-1">${ap.albums.length} Alben • ${ap.compilations.length} Sampler ${ap.loading ? "• Lade..." : ""}</p>
+                  <p class="text-xs text-neutral-400 mt-1">${ap.albums.length} Alben • ${ap.tracks.length} Lieder ${ap.loading ? "• Lade..." : ""}</p>
                 </div>
               </div>
               ${ap.tracks.length > 0 ? `<button onclick="playTrackFromList(appState.artistPage.tracks, 0, false)" class="px-5 py-2.5 rounded-full bg-accent hover:bg-accentHover text-black font-semibold text-xs sm:text-sm shrink-0">▶ Alle abspielen</button>` : ""}
             </div>
 
-            ${ap.albums.length > 0 ? `<div><h2 class="text-lg font-bold text-white mb-3">Alben (${ap.albums.length})</h2><div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">${ap.albums.map(renderAlbumCardHtml).join("")}</div></div>` : ""}
-
-            ${ap.compilations.length > 0 ? `<div><h2 class="text-base font-semibold text-neutral-300 mb-3">Erscheint auf / Sampler (${ap.compilations.length})</h2><div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">${ap.compilations.map(renderAlbumCardHtml).join("")}</div></div>` : ""}
+            ${ap.albums.length > 0 ? `<div><h2 class="text-lg font-bold text-white mb-3">Alben (${ap.albums.length})</h2><div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">${ap.albums.map(renderAlbumCardHtml).join("")}</div></div>` : `<p class="text-xs text-neutral-400">Keine eigenen Studioalben gefunden.</p>`}
 
             ${ap.tracks.length > 0 ? `<div><h2 class="text-lg font-bold text-white mb-2.5">Lieder (${ap.tracks.length})</h2>${renderTrackList(ap.tracks)}</div>` : ""}
           </div>
@@ -1360,7 +1396,7 @@
       return `<div class="divide-y divide-border/40 bg-card/50 rounded-xl overflow-hidden">${slice.map((t, idx) => {
         const isCurrent = currentTrack && currentTrack.id === t.id;
         const fav = isFavorite(t.id);
-        return `<div onclick="playTrackFromList(window._currentRenderedList, ${idx}, false)" class="flex items-center justify-between gap-3 px-3 py-2 hover:bg-hover cursor-pointer transition"><div class="flex items-center gap-3 min-w-0 flex-1"><div data-cover-id="${escapeAttr(t.coverId || "")}" class="w-10 h-10 rounded-md bg-bg border border-border/50 overflow-hidden flex items-center justify-center shrink-0 relative"><span class="album-cover-fallback text-xs ${isCurrent ? "text-accent font-medium" : "text-neutral-500"}">${isCurrent && appState.isPlaying ? `<span class="inline-flex items-end gap-0.5 h-3"><span class="eq-bar"></span><span class="eq-bar"></span><span class="eq-bar"></span></span>` : idx + 1}</span><img src="" alt="" onerror="handleCardImgError(this)" class="hidden w-full h-full object-cover" /></div><div class="min-w-0 flex-1"><p class="text-sm truncate ${isCurrent ? "text-accent font-medium" : "text-white"}">${escapeHtml(t.title)}</p><p class="text-xs text-neutral-400 truncate">${escapeHtml(t.artist)} • ${escapeHtml(t.album)}</p></div></div><div class="flex items-center gap-2 shrink-0"><span class="px-1.5 py-0.5 rounded text-[10px] font-medium ${t.isFlac ? "bg-accent/20 text-accent" : "bg-bg text-neutral-400"}">${t.ext.toUpperCase()}</span><button onclick="toggleFavorite('${t.id}', event)" class="p-1.5 ${fav ? "text-accent" : "text-neutral-500 hover:text-white"}">${fav ? "♥" : "♡"}</button><button onclick="openAddToPlaylistModal('${t.id}', event)" class="p-1.5 text-neutral-500 hover:text-white text-xs">+</button></div></div>`;
+        return `<div onclick="playTrackFromList(window._currentRenderedList, ${idx}, false)" class="flex items-center justify-between gap-3 px-3 py-2 hover:bg-hover cursor-pointer transition"><div class="flex items-center gap-3 min-w-0 flex-1"><div data-cover-id="${escapeAttr(t.coverId || "")}" data-fallback-cover-id="${escapeAttr(t.fallbackCoverId || "")}" class="w-10 h-10 rounded-md bg-bg border border-border/50 overflow-hidden flex items-center justify-center shrink-0 relative"><span class="album-cover-fallback text-xs ${isCurrent ? "text-accent font-medium" : "text-neutral-500"}">${isCurrent && appState.isPlaying ? `<span class="inline-flex items-end gap-0.5 h-3"><span class="eq-bar"></span><span class="eq-bar"></span><span class="eq-bar"></span></span>` : idx + 1}</span><img src="" alt="" onerror="handleCardImgError(this)" class="hidden w-full h-full object-cover" /></div><div class="min-w-0 flex-1"><p class="text-sm truncate ${isCurrent ? "text-accent font-medium" : "text-white"}">${escapeHtml(t.title)}</p><p class="text-xs text-neutral-400 truncate">${escapeHtml(t.artist)} • ${escapeHtml(t.album)}</p></div></div><div class="flex items-center gap-2 shrink-0"><span class="px-1.5 py-0.5 rounded text-[10px] font-medium ${t.isFlac ? "bg-accent/20 text-accent" : "bg-bg text-neutral-400"}">${t.ext.toUpperCase()}</span><button onclick="toggleFavorite('${t.id}', event)" class="p-1.5 ${fav ? "text-accent" : "text-neutral-500 hover:text-white"}">${fav ? "♥" : "♡"}</button><button onclick="openAddToPlaylistModal('${t.id}', event)" class="p-1.5 text-neutral-500 hover:text-white text-xs">+</button></div></div>`;
       }).join("")}</div>`;
     }
 
