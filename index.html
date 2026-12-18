@@ -554,27 +554,32 @@
     let crossfadeTriggered = false;
     let fadeInterval = null;
 
-    // --- KÜNSTLER-NORMALISIERUNG & BÜNDELUNG (wie Spotify) ---
+    // --- STRENGE KÜNSTLER-NORMALISIERUNG & ALBEN-TRENNUNG ---
     function normalizeArtistName(name) {
       let s = String(name || "").trim();
-      s = s.replace(/\s+(feat\.?|ft\.?|featuring|vs\.?|x)\s+.*/i, "");
-      s = s.split(/[\/;&]/)[0];
+      s = s.replace(/\s+(feat\.?|ft\.?|featuring|vs\.?|x|with|und|and)\s+.*/i, "");
+      s = s.split(/[\/;&,]/)[0];
       return s.trim().toLowerCase();
     }
 
     function displayArtistName(name) {
       let s = String(name || "").trim();
-      s = s.replace(/\s+(feat\.?|ft\.?|featuring|vs\.?|x)\s+.*/i, "");
-      s = s.split(/[\/;&]/)[0];
+      s = s.replace(/\s+(feat\.?|ft\.?|featuring|vs\.?|x|with|und|and)\s+.*/i, "");
+      s = s.split(/[\/;&,]/)[0];
       return s.trim() || name || "Künstler";
     }
 
-    function isCompilationAlbum(album) {
-      const artist = String(album.artist || "").toLowerCase();
+    function isStrictArtistAlbum(album, artistName) {
+      const albArtist = normalizeArtistName(album.artist || "");
+      const target = normalizeArtistName(artistName || "");
       const title = String(album.title || "").toLowerCase();
-      if (artist.includes("various") || artist.includes("sampler") || artist.includes("diverse")) return true;
-      if (title.includes("ballermann hits") || title.includes("bravo hits") || title.includes("future trance") || title.includes("megaparty") || title.includes("sampler")) return true;
-      return false;
+
+      if (/(various|sampler|diverse|compilation)/i.test(String(album.artist || ""))) return false;
+      if (/(chart|charts|bravo hits|ballermann hits|future trance|megaparty|sampler|best of the|die ultimative|just the best|club sounds|dream dance|kuschelrock|hits \d{4})/i.test(title)) {
+        return false;
+      }
+
+      return albArtist === target;
     }
 
     function groupArtists(rawArtists) {
@@ -907,8 +912,8 @@
         }
 
         const allAlbums = Array.from(albumMap.values()).sort((a, b) => (b.year || 0) - (a.year || 0));
-        const albums = allAlbums.filter((a) => !isCompilationAlbum(a));
-        const compilations = allAlbums.filter((a) => isCompilationAlbum(a));
+        const albums = allAlbums.filter((a) => isStrictArtistAlbum(a, cleanName));
+        const compilations = allAlbums.filter((a) => !isStrictArtistAlbum(a, cleanName));
 
         const trackArrays = await Promise.all(
           allAlbums.slice(0, 12).map(async (alb) => {
@@ -957,7 +962,10 @@
         const res = await subsonicRequest("search3.view", { query: q, artistCount: 40, albumCount: 40, songCount: 150 });
         const sr = res.searchResult3 || {};
         const rawArtists = (sr.artist || []).map((a) => ({ id: a.id, name: a.name, coverId: a.coverArt || null }));
-        appState.matchedArtists = groupArtists(rawArtists);
+        appState.matchedArtists = groupArtists(rawArtists).filter((a) =>
+          a.name.toLowerCase().includes(q.toLowerCase()) ||
+          q.toLowerCase().includes(a.name.toLowerCase())
+        );
         appState.liveSearchAlbums = (sr.album || []).map((alb) => ({ id: alb.id, title: alb.name || alb.title || "Album", artist: alb.artist || "Künstler", coverId: alb.coverArt || alb.id }));
         appState.liveSearchResults = (sr.song || []).map((s) => mapSubsonicSong(s));
         appState.allTracks = Array.from(trackMap.values());
