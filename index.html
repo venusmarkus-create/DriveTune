@@ -54,6 +54,12 @@
       -webkit-box-orient: vertical;
       overflow: hidden;
     }
+    .line-clamp-3 {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
 
     input[type="range"] {
       -webkit-appearance: none;
@@ -1687,13 +1693,25 @@
       return dashMatch ? dashMatch[1].trim() : "";
     }
 
+    function formatCardAlbumTitle(rawTitle) {
+      const title = String(rawTitle || "").trim();
+      const withoutPrefix = title
+        .replace(/^die\s+ultimative\s+chart\s*show\s*[-–—:]*\s*/i, "")
+        .replace(/^die\s+hit-?giganten\s*[-–—:]*\s*/i, "")
+        .trim();
+
+      if (!withoutPrefix) return title;
+      if (withoutPrefix.startsWith("(") && withoutPrefix.endsWith(")")) {
+        return withoutPrefix.slice(1, -1).trim() || title;
+      }
+      return withoutPrefix;
+    }
+
     function renderAlbumCardHtml(alb) {
       const isComp = Boolean(alb.isCompilation || isCompilationAlbum(alb.artist, alb.title));
       const artistLabel = isComp ? "Sampler" : (alb.artist || "Album");
       const badge = extractCdBadge(alb.title);
-      const displayTitle = String(alb.title || "")
-        .replace(/^die\s+hit-?giganten\s*[-–—:]\s*/i, "")
-        .trim() || alb.title;
+      const displayTitle = formatCardAlbumTitle(alb.title);
 
       return `
         <button onclick="openNavidromeAlbum('${alb.id}', '${escapeAttr(alb.title)}', '${escapeAttr(alb.artist)}')"
@@ -1709,7 +1727,7 @@
             ${badge ? `<span class="absolute bottom-1.5 left-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 backdrop-blur-sm text-[10px] font-medium text-white truncate">${escapeHtml(badge)}</span>` : ""}
           </div>
           <div class="min-w-0 w-full">
-            <p class="text-xs sm:text-sm font-medium text-white leading-snug line-clamp-2 break-words">${escapeHtml(displayTitle)}</p>
+            <p class="text-xs sm:text-sm font-medium text-white leading-snug line-clamp-3 break-words">${escapeHtml(displayTitle)}</p>
             <p class="text-[11px] text-neutral-400 truncate mt-0.5">${escapeHtml(artistLabel)}</p>
           </div>
         </button>
