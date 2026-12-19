@@ -48,6 +48,13 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
+    .line-clamp-2 {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
     input[type="range"] {
       -webkit-appearance: none;
       appearance: none;
@@ -1120,11 +1127,13 @@
           }
         }
 
+        const resolvedArtist = primaryAlb?.artist || artistName || "";
+        const resolvedTitle = primaryAlb?.name || albumTitle;
         appState.currentAlbum = {
           id: primaryAlb?.id || ids[0],
           ids,
-          title: primaryAlb?.name || albumTitle,
-          artist: ids.length > 1 ? "Sampler / Various" : (primaryAlb?.artist || artistName),
+          title: resolvedTitle,
+          artist: isCompilationAlbum(resolvedArtist, resolvedTitle) ? "Sampler" : resolvedArtist,
           coverId: primaryAlb?.coverArt || ids[0]
         };
         appState.currentAlbumTracks = Array.from(seenSongs.values());
@@ -1250,7 +1259,7 @@
               id: rawId,
               ids: rawId ? [rawId] : [],
               title,
-              artist: compilation ? "Sampler / Various" : artist,
+              artist,
               coverId: rawCoverId || rawId,
               fallbackCoverId: rawId,
               songCount: Number(reportedCount || 0),
@@ -1317,9 +1326,9 @@
         return;
       }
 
-      const titleEl = card?.querySelector("p.text-sm");
-      const artistEl = card?.querySelector("p.text-xs");
-      const albumTitle = titleEl?.textContent?.trim() || "";
+      const titleEl = card?.querySelector("p.text-sm, p.text-xs");
+      const artistEl = card?.querySelector("p.text-[11px]");
+      const albumTitle = card?.getAttribute("title")?.trim() || titleEl?.textContent?.trim() || "";
       const artistName = artistEl?.textContent?.trim() || "";
       const cacheKey = `${artistName}__${albumTitle}`.toLowerCase();
 
@@ -1670,20 +1679,38 @@
     function setLibraryTab(t) { appState.libraryTab = t; renderCurrentView(); hydrateVisibleCovers(); }
     function handleScrollPagination() { const el = document.getElementById("contentScroll"); if (el && el.scrollTop + el.clientHeight >= el.scrollHeight - 250) { appState.visibleLimit += PAGE_SIZE; renderCurrentView(); hydrateVisibleCovers(); } }
 
+    function extractCdBadge(title) {
+      const s = String(title || "").trim();
+      const volMatch = s.match(/\b(?:vol\.?|volume|cd|teil|nr\.?)\s*\d+\b/i);
+      if (volMatch) return volMatch[0];
+      const dashMatch = s.match(/[-–—:]\s*([^-–—:]{2,24})$/);
+      return dashMatch ? dashMatch[1].trim() : "";
+    }
+
     function renderAlbumCardHtml(alb) {
-      const count = alb.songCount > 0 ? alb.songCount : alb.matchedSongCount;
-      const subText = count > 0 ? `${alb.artist || "Album"} • ${count} Titel` : (alb.artist || "Album");
+      const isComp = Boolean(alb.isCompilation || isCompilationAlbum(alb.artist, alb.title));
+      const artistLabel = isComp ? "Sampler" : (alb.artist || "Album");
+      const badge = extractCdBadge(alb.title);
+      const displayTitle = String(alb.title || "")
+        .replace(/^die\s+hit-?giganten\s*[-–—:]\s*/i, "")
+        .trim() || alb.title;
+
       return `
-        <button onclick="openNavidromeAlbum('${alb.id}', '${escapeAttr(alb.title)}', '${escapeAttr(alb.artist)}')" data-cover-id="${escapeAttr(alb.coverId || alb.id || "")}" data-fallback-cover-id="${escapeAttr(alb.fallbackCoverId || alb.id || "")}" class="group bg-card hover:bg-hover border border-border/50 rounded-xl p-3 text-left flex flex-col gap-2.5 transition">
+        <button onclick="openNavidromeAlbum('${alb.id}', '${escapeAttr(alb.title)}', '${escapeAttr(alb.artist)}')"
+          data-cover-id="${escapeAttr(alb.coverId || alb.id || "")}"
+          data-fallback-cover-id="${escapeAttr(alb.fallbackCoverId || alb.id || "")}"
+          title="${escapeHtml(alb.title)}"
+          class="group bg-card hover:bg-hover border border-border/50 rounded-xl p-2.5 sm:p-3 text-left flex flex-col gap-2 transition">
           <div class="w-full aspect-square rounded-lg bg-bg border border-border/60 overflow-hidden flex items-center justify-center relative">
             <div class="album-cover-fallback flex flex-col items-center justify-center text-neutral-500 p-2 text-center">
               <svg class="w-10 h-10 text-accent/80 mb-1" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
             </div>
             <img src="" alt="" onerror="handleCardImgError(this)" class="hidden w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+            ${badge ? `<span class="absolute bottom-1.5 left-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 backdrop-blur-sm text-[10px] font-medium text-white truncate">${escapeHtml(badge)}</span>` : ""}
           </div>
           <div class="min-w-0 w-full">
-            <p class="text-sm font-medium text-white truncate">${escapeHtml(alb.title)}</p>
-            <p class="text-xs text-neutral-400 truncate mt-0.5">${escapeHtml(subText)}</p>
+            <p class="text-xs sm:text-sm font-medium text-white leading-snug line-clamp-2 break-words">${escapeHtml(displayTitle)}</p>
+            <p class="text-[11px] text-neutral-400 truncate mt-0.5">${escapeHtml(artistLabel)}</p>
           </div>
         </button>
       `;
