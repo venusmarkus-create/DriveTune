@@ -152,16 +152,32 @@
     <div class="flex-1 flex flex-col min-w-0 bg-bg md:my-2 md:mr-2 md:rounded-xl overflow-hidden">
 
       <!-- TOP-HEADER -->
-      <header class="bg-bg/95 backdrop-blur-md px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 sm:gap-3 border-b border-border/60 z-20 shrink-0">
-        <div class="flex md:hidden items-center gap-2 shrink-0">
-          <div class="w-7 h-7 rounded-full bg-accent text-black flex items-center justify-center">
-            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+      <header class="bg-bg/95 backdrop-blur-md px-3 sm:px-4 py-2.5 flex flex-col md:flex-row md:items-center md:justify-between gap-2 sm:gap-3 border-b border-border/60 z-20 shrink-0">
+        <div class="flex items-center justify-between gap-2 shrink-0 md:hidden">
+          <div class="flex items-center gap-2 shrink-0">
+            <div class="w-7 h-7 rounded-full bg-accent text-black flex items-center justify-center">
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+            </div>
+            <span class="text-base font-semibold text-white">DriveTune</span>
           </div>
-          <span class="text-sm sm:text-base font-medium text-white">DriveTune</span>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="syncNavidromeLibrary(false, true)" class="px-2.5 py-1.5 rounded-full bg-card hover:bg-hover border border-border text-xs font-medium text-white flex items-center gap-1.5 transition">
+              <span id="navidromeStatusDotMob" class="w-2 h-2 rounded-full bg-neutral-500 shrink-0"></span>
+              <span id="navidromeAuthLabelMob" class="truncate max-w-[95px]">Navidrome</span>
+            </button>
+
+            <button onclick="openSettingsModal()" title="Einstellungen" class="p-2 rounded-full bg-card hover:bg-hover text-neutral-300 hover:text-white transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+            </button>
+          </div>
         </div>
 
-        <div class="relative flex-1 max-w-md min-w-0">
-          <svg class="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <div class="relative w-full md:flex-1 md:max-w-md min-w-0">
+          <svg class="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/>
           </svg>
           <input
@@ -169,16 +185,16 @@
             id="searchInput"
             onfocus="if(appState.view !== 'search') switchView('search')"
             oninput="handleSearchInput()"
-            placeholder="Künstler, Album oder Song suchen..."
-            class="w-full pl-9 pr-7 py-1.5 sm:py-2 rounded-full bg-card hover:bg-hover focus:bg-hover border border-transparent focus:border-neutral-600 text-xs sm:text-sm font-normal text-white placeholder-neutral-400 focus:outline-none transition"
+            placeholder="Was möchtest du hören?"
+            class="w-full pl-10 pr-8 py-2.5 sm:py-2 rounded-xl md:rounded-full bg-card hover:bg-hover focus:bg-hover border border-neutral-700 md:border-transparent focus:border-accent text-sm font-normal text-white placeholder-neutral-400 focus:outline-none transition"
           />
-          <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white text-xs">✕</button>
+          <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white text-sm">✕</button>
         </div>
 
-        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div class="hidden md:flex items-center gap-2 shrink-0">
           <button id="navidromeAuthBtn" onclick="syncNavidromeLibrary(false, true)" class="px-3 py-1.5 rounded-full bg-card hover:bg-hover border border-border text-xs font-medium text-white flex items-center gap-1.5 transition">
             <span id="navidromeStatusDot" class="w-2 h-2 rounded-full bg-neutral-500 shrink-0"></span>
-            <span id="navidromeAuthLabel" class="truncate max-w-[110px] sm:max-w-none">Navidrome</span>
+            <span id="navidromeAuthLabel" class="truncate max-w-none">Navidrome</span>
           </button>
 
           <button onclick="openSettingsModal()" title="Einstellungen" class="p-2 rounded-full bg-card hover:bg-hover text-neutral-300 hover:text-white transition">
@@ -499,9 +515,8 @@
 
     const PAGE_SIZE = 100;
     const PRELOAD_BUFFER_SEC = 5;
-    const SYNC_TTL_MS = 12 * 60 * 60 * 1000; // 12 Stunden Cache-Gültigkeit
+    const SYNC_TTL_MS = 12 * 60 * 60 * 1000;
 
-    // --- INDEXEDDB DAUERSPEICHER ---
     const IDB_NAME = "DriveTuneCacheDB";
     const IDB_STORE = "library";
     let idbPromise = null;
@@ -530,9 +545,7 @@
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error);
         });
-      } catch {
-        // Speicherfehler nicht eskalieren
-      }
+      } catch {}
     }
 
     async function idbGet(key) {
@@ -558,9 +571,7 @@
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error);
         });
-      } catch {
-        // Ignorieren
-      }
+      } catch {}
     }
 
     const appState = {
@@ -623,7 +634,6 @@
     let lastStateSaveTs = 0;
     let streamRetryCount = 0;
 
-    // --- STRENGE KÜNSTLER-NORMALISIERUNG & ALBEN-TRENNUNG ---
     function normalizeArtistName(name) {
       let s = String(name || "").trim();
       s = s.replace(/\s+(feat\.?|ft\.?|featuring|vs\.?|x|with|und|and)\s+.*/i, "");
@@ -825,9 +835,7 @@
         }
         extCoverCache[key] = "";
         localStorage.setItem("dt_ext_covers", JSON.stringify(extCoverCache));
-      } catch {
-        // Stiller Fehler, Platzhalter bleibt
-      } finally {
+      } catch {} finally {
         extCoverPending.delete(key);
       }
       return null;
@@ -844,9 +852,7 @@
         navigator.mediaSession.setActionHandler("pause", () => togglePlay());
         navigator.mediaSession.setActionHandler("previoustrack", () => prevTrack());
         navigator.mediaSession.setActionHandler("nexttrack", () => nextTrack(false));
-      } catch {
-        // Ignorieren falls Browser einen Handler nicht unterstützt
-      }
+      } catch {}
     }
 
     async function restoreCachedLibraryFromIDB() {
@@ -895,7 +901,7 @@
 
       if (cacheIsFresh) {
         updateNavidromeAuthUI(true, "Cache OK");
-        return; // Kein Morgen-Reload nötig
+        return;
       }
 
       await syncNavidromeLibrary(hasCache, false);
@@ -916,9 +922,7 @@
       };
       try {
         localStorage.setItem("dt_player_state", JSON.stringify(state));
-      } catch {
-        // Quota ignorieren
-      }
+      } catch {}
     }
 
     function restorePlayerState() {
@@ -948,17 +952,21 @@
           activeDeck.src = getStreamUrl(current.id);
           activeDeck.currentTime = Number(state.currentTime || 0);
         }
-      } catch {
-        // Defekten Speicherstand ignorieren
-      }
+      } catch {}
     }
 
     function updateNavidromeAuthUI(ok, labelText = null) {
       const dot = document.getElementById("navidromeStatusDot");
       const label = document.getElementById("navidromeAuthLabel");
+      const dotMob = document.getElementById("navidromeStatusDotMob");
+      const labelMob = document.getElementById("navidromeAuthLabelMob");
       appState.connected = ok;
-      dot.className = ok ? "w-2 h-2 rounded-full bg-accent shrink-0" : "w-2 h-2 rounded-full bg-red-500 shrink-0";
-      label.textContent = labelText || (ok ? "Navidrome OK" : "Fehler");
+      const dotClass = ok ? "w-2 h-2 rounded-full bg-accent shrink-0" : "w-2 h-2 rounded-full bg-red-500 shrink-0";
+      const text = labelText || (ok ? "Navidrome OK" : "Fehler");
+      if (dot) dot.className = dotClass;
+      if (label) label.textContent = text;
+      if (dotMob) dotMob.className = dotClass;
+      if (labelMob) labelMob.textContent = text;
     }
 
     async function testNavidromeConnection(showToast = true) {
@@ -1182,7 +1190,7 @@
 
       try {
         const res = await subsonicRequest("search3.view", { query: q, artistCount: 40, albumCount: 40, songCount: 150 });
-        if (seq !== appState.searchSeq) return; // Veraltete Antwort verwerfen
+        if (seq !== appState.searchSeq) return;
 
         const sr = res.searchResult3 || {};
         const rawArtists = (sr.artist || []).map((a) => ({ id: a.id, name: a.name, coverId: a.coverArt || null }));
@@ -1679,9 +1687,11 @@
         if (appState.searchFilter === "mp3") tracks = tracks.filter((t) => !t.isFlac);
         container.innerHTML = `
           <div class="space-y-5">
-            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
-              ${["all", "flac", "mp3"].map((id) => `<button onclick="setSearchFilter('${id}')" class="px-3 py-1.5 rounded-full text-xs font-medium transition shrink-0 ${appState.searchFilter === id ? "bg-accent text-black" : "bg-card text-neutral-300 hover:bg-hover"}">${id === "all" ? "Alle" : id === "flac" ? "FLAC Lossless" : "MP3 / Standard"}</button>`).join("")}
-              <span class="text-xs text-neutral-400 ml-auto">${appState.isSearchingLive ? "Suche läuft..." : `${appState.matchedArtists.length} Künstler • ${appState.liveSearchAlbums.length} Alben • ${tracks.length} Lieder`}</span>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+                ${["all", "flac", "mp3"].map((id) => `<button onclick="setSearchFilter('${id}')" class="px-3 py-1.5 rounded-full text-xs font-medium transition shrink-0 ${appState.searchFilter === id ? "bg-accent text-black" : "bg-card text-neutral-300 hover:bg-hover"}">${id === "all" ? "Alle" : id === "flac" ? "FLAC Lossless" : "MP3 / Standard"}</button>`).join("")}
+              </div>
+              <span class="text-xs text-neutral-400 w-full sm:w-auto sm:ml-auto">${appState.isSearchingLive ? "Suche läuft..." : `${appState.matchedArtists.length} Künstler • ${appState.liveSearchAlbums.length} Alben • ${tracks.length} Lieder`}</span>
             </div>
             ${appState.matchedArtists.length > 0 ? `<div><h2 class="text-sm font-semibold text-white mb-2.5">Künstler</h2><div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">${appState.matchedArtists.map(renderArtistCardHtml).join("")}</div></div>` : ""}
             ${appState.liveSearchAlbums.length > 0 ? `<div><h2 class="text-sm font-semibold text-white mb-2.5">Alben</h2><div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">${appState.liveSearchAlbums.map(renderAlbumCardHtml).join("")}</div></div>` : ""}
