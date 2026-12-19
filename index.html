@@ -176,7 +176,7 @@
         </div>
 
         <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <button id="navidromeAuthBtn" onclick="syncNavidromeLibrary(false)" class="px-3 py-1.5 rounded-full bg-card hover:bg-hover border border-border text-xs font-medium text-white flex items-center gap-1.5 transition">
+          <button id="navidromeAuthBtn" onclick="syncNavidromeLibrary(false, true)" class="px-3 py-1.5 rounded-full bg-card hover:bg-hover border border-border text-xs font-medium text-white flex items-center gap-1.5 transition">
             <span id="navidromeStatusDot" class="w-2 h-2 rounded-full bg-neutral-500 shrink-0"></span>
             <span id="navidromeAuthLabel" class="truncate max-w-[110px] sm:max-w-none">Navidrome</span>
           </button>
@@ -499,6 +499,69 @@
 
     const PAGE_SIZE = 100;
     const PRELOAD_BUFFER_SEC = 5;
+    const SYNC_TTL_MS = 12 * 60 * 60 * 1000; // 12 Stunden Cache-Gültigkeit
+
+    // --- INDEXEDDB DAUERSPEICHER ---
+    const IDB_NAME = "DriveTuneCacheDB";
+    const IDB_STORE = "library";
+    let idbPromise = null;
+
+    function openLibraryDB() {
+      if (idbPromise) return idbPromise;
+      idbPromise = new Promise((resolve, reject) => {
+        if (!("indexedDB" in window)) return reject(new Error("IndexedDB nicht verfügbar"));
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      return idbPromise;
+    }
+
+    async function idbSet(key, value) {
+      try {
+        const db = await openLibraryDB();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, "readwrite");
+          tx.objectStore(IDB_STORE).put(value, key);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch {
+        // Speicherfehler nicht eskalieren
+      }
+    }
+
+    async function idbGet(key) {
+      try {
+        const db = await openLibraryDB();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, "readonly");
+          const req = tx.objectStore(IDB_STORE).get(key);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      } catch {
+        return null;
+      }
+    }
+
+    async function idbClear() {
+      try {
+        const db = await openLibraryDB();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, "readwrite");
+          tx.objectStore(IDB_STORE).clear();
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch {
+        // Ignorieren
+      }
+    }
 
     const appState = {
       view: "home",
@@ -523,6 +586,7 @@
       matchedArtists: [],
       isSearchingLive: false,
       searchDebounceTimer: null,
+      searchSeq: 0,
       allTracks: [],
       favorites: JSON.parse(localStorage.getItem("dt_favorites") || "[]"),
       playlists: JSON.parse(localStorage.getItem("dt_playlists") || "[]"),
@@ -557,6 +621,7 @@
     let crossfadeTriggered = false;
     let fadeInterval = null;
     let lastStateSaveTs = 0;
+    let streamRetryCount = 0;
 
     // --- STRENGE KÜNSTLER-NORMALISIERUNG & ALBEN-TRENNUNG ---
     function normalizeArtistName(name) {
@@ -732,7 +797,6 @@
       return url;
     }
 
-    // Automatischer Cover-Fallback über iTunes Search API (mit Cache & Sampler-Fallback)
     async function fetchExternalCover(artist, album, cacheKey) {
       const cleanAlbum = String(album || "").trim();
       const cleanArtist = String(artist || "").trim();
@@ -785,7 +849,34 @@
       }
     }
 
+    async function restoreCachedLibraryFromIDB() {
+      const [cachedSnapshot, lastSync] = await Promise.all([
+        idbGet("snapshot"),
+        idbGet("lastSync")
+      ]);
+      if (!cachedSnapshot) return 0;
+
+      appState.artists = cachedSnapshot.artists || [];
+      appState.groupedArtists = cachedSnapshot.groupedArtists || [];
+      appState.recentAlbums = cachedSnapshot.recentAlbums || [];
+      const tracks = cachedSnapshot.tracks || [];
+      trackMap.clear();
+      for (const t of tracks) {
+        if (t?.id) trackMap.set(t.id, t);
+      }
+      appState.allTracks = Array.from(trackMap.values());
+      if (appState.allTracks.length > 0 && appState.queue.length === 0) {
+        appState.queue = appState.allTracks;
+      }
+      updateSidebarCounters();
+      return Number(lastSync || 0);
+    }
+
     window.addEventListener("DOMContentLoaded", async () => {
+      if (navigator.storage && navigator.storage.persist) {
+        navigator.storage.persist().catch(() => {});
+      }
+
       updateCrossfadeUI();
       renderSpeakerOptions();
       setupDeckEvents(deckA);
@@ -793,18 +884,21 @@
       setupMediaSessionHandlers();
       updateSidebarCounters();
       renderSidebarPlaylists();
-      renderCurrentView();
+
+      const lastSync = await restoreCachedLibraryFromIDB();
       restorePlayerState();
+      renderCurrentView();
+      hydrateVisibleCovers();
 
-      document.addEventListener("click", (e) => {
-        const popup = document.getElementById("connectPopup");
-        const btn = document.getElementById("connectBtn");
-        if (popup && btn && !popup.contains(e.target) && !btn.contains(e.target)) {
-          popup.classList.add("hidden");
-        }
-      });
+      const hasCache = appState.allTracks.length > 0 || appState.groupedArtists.length > 0;
+      const cacheIsFresh = hasCache && lastSync > 0 && (Date.now() - lastSync < SYNC_TTL_MS);
 
-      await syncNavidromeLibrary(true);
+      if (cacheIsFresh) {
+        updateNavidromeAuthUI(true, "Cache OK");
+        return; // Kein Morgen-Reload nötig
+      }
+
+      await syncNavidromeLibrary(hasCache, false);
     });
 
     function savePlayerState(force = false) {
@@ -902,10 +996,20 @@
       return track;
     }
 
-    async function syncNavidromeLibrary(silent = false) {
+    async function syncNavidromeLibrary(silent = false, force = false) {
+      if (!force) {
+        const lastSync = Number(await idbGet("lastSync") || 0);
+        const hasCache = appState.allTracks.length > 0 || appState.groupedArtists.length > 0;
+        if (hasCache && lastSync > 0 && (Date.now() - lastSync < SYNC_TTL_MS)) {
+          updateNavidromeAuthUI(true, "Cache OK");
+          if (!silent) showStatus("Lokaler Cache ist aktuell (kein Reload nötig).", false);
+          return;
+        }
+      }
+
       const ok = await testNavidromeConnection(!silent);
       if (!ok) {
-        renderCurrentView();
+        if (appState.allTracks.length === 0) renderCurrentView();
         return;
       }
 
@@ -942,11 +1046,21 @@
         appState.allTracks = Array.from(trackMap.values());
         if (songs.length > 0 && appState.queue.length === 0) appState.queue = appState.allTracks;
 
+        await Promise.all([
+          idbSet("snapshot", {
+            artists: appState.artists,
+            groupedArtists: appState.groupedArtists,
+            recentAlbums: appState.recentAlbums,
+            tracks: appState.allTracks.slice(0, 2000)
+          }),
+          idbSet("lastSync", Date.now())
+        ]);
+
         updateSidebarCounters();
         if (!silent) showStatus(`Navidrome bereit • ${appState.groupedArtists.length} Künstler, ${appState.allTracks.length} Titel geladen.`, false);
         else hideStatus();
       } catch (err) {
-        showStatus(`Bibliothek-Fehler: ${err.message}`, true);
+        showStatus(`Bibliothek-Fehler (Cache bleibt erhalten): ${err.message}`, true);
       } finally {
         appState.isScanning = false;
         renderCurrentView();
@@ -1054,9 +1168,10 @@
       }
     }
 
-    async function searchNavidromeLive(query) {
+    async function searchNavidromeLive(query, seq) {
       const q = String(query || "").trim();
       if (q.length < 2) {
+        if (seq !== appState.searchSeq) return;
         appState.liveSearchResults = [];
         appState.liveSearchAlbums = [];
         appState.matchedArtists = [];
@@ -1064,16 +1179,16 @@
         renderCurrentView();
         return;
       }
-      appState.isSearchingLive = true;
-      renderCurrentView();
 
       try {
         const res = await subsonicRequest("search3.view", { query: q, artistCount: 40, albumCount: 40, songCount: 150 });
+        if (seq !== appState.searchSeq) return; // Veraltete Antwort verwerfen
+
         const sr = res.searchResult3 || {};
         const rawArtists = (sr.artist || []).map((a) => ({ id: a.id, name: a.name, coverId: a.coverArt || null }));
-        appState.matchedArtists = groupArtists(rawArtists).filter((a) =>
-          a.name.toLowerCase().includes(q.toLowerCase()) ||
-          q.toLowerCase().includes(a.name.toLowerCase())
+        const qLower = q.toLowerCase();
+        const matchedArtists = groupArtists(rawArtists).filter((a) =>
+          a.name.toLowerCase().includes(qLower) || qLower.includes(a.name.toLowerCase())
         );
 
         const albumMap = new Map();
@@ -1098,17 +1213,22 @@
             });
           }
         }
+
+        if (seq !== appState.searchSeq) return;
+        appState.matchedArtists = matchedArtists;
         appState.liveSearchAlbums = Array.from(albumMap.values());
         appState.liveSearchResults = songs;
-
         appState.allTracks = Array.from(trackMap.values());
         updateSidebarCounters();
       } catch (err) {
+        if (seq !== appState.searchSeq) return;
         console.warn("Navidrome-Suche Fehler:", err);
       } finally {
-        appState.isSearchingLive = false;
-        renderCurrentView();
-        hydrateVisibleCovers();
+        if (seq === appState.searchSeq) {
+          appState.isSearchingLive = false;
+          renderCurrentView();
+          hydrateVisibleCovers();
+        }
       }
     }
 
@@ -1158,10 +1278,11 @@
         const fallbackCoverId = el.getAttribute("data-fallback-cover-id");
         const idToUse = coverId || fallbackCoverId;
         if (!idToUse) continue;
-        const url = getCoverArtUrl(idToUse, 300);
         const img = el.querySelector("img");
         const fb = el.querySelector(".album-cover-fallback");
-        if (img && url) {
+        const url = getCoverArtUrl(idToUse, 300);
+        if (img && url && img.dataset.hydratedId !== idToUse) {
+          img.dataset.hydratedId = idToUse;
           img.loading = "lazy";
           img.src = url;
           img.classList.remove("hidden");
@@ -1261,6 +1382,7 @@
       const track = appState.queue[nextIdx];
       if (!track) return false;
 
+      streamRetryCount = 0;
       appState.currentIndex = nextIdx;
       updatePlayerBar(track);
       syncNowPlayingModal();
@@ -1314,12 +1436,43 @@
         if (appState.repeat === "one") { deck.currentTime = 0; deck.play().catch(() => {}); return; }
         if (!crossfadeTriggered) nextTrack(false);
       });
-      deck.addEventListener("play", () => { if (deck === activeDeck) { appState.isPlaying = true; updatePlayPauseUI(); renderCurrentView(); hydrateVisibleCovers(); } });
-      deck.addEventListener("pause", () => { if (deck === activeDeck) { appState.isPlaying = false; updatePlayPauseUI(); renderCurrentView(); hydrateVisibleCovers(); savePlayerState(true); } });
+      deck.addEventListener("play", () => {
+        if (deck === activeDeck) {
+          streamRetryCount = 0;
+          appState.isPlaying = true;
+          updatePlayPauseUI();
+        }
+      });
+      deck.addEventListener("pause", () => {
+        if (deck === activeDeck) {
+          appState.isPlaying = false;
+          updatePlayPauseUI();
+          savePlayerState(true);
+        }
+      });
+      deck.addEventListener("error", () => {
+        if (deck !== activeDeck) return;
+        const track = appState.queue[appState.currentIndex];
+        if (!track) return;
+        if (streamRetryCount < 2) {
+          streamRetryCount++;
+          const resumePos = deck.currentTime || 0;
+          showStatus(`Stream kurz unterbrochen, Versuch ${streamRetryCount}/2...`, false);
+          setTimeout(() => {
+            if (appState.queue[appState.currentIndex]?.id !== track.id) return;
+            deck.src = getStreamUrl(track.id);
+            deck.currentTime = resumePos;
+            deck.play().catch(() => {});
+          }, 900 * streamRetryCount);
+        } else {
+          showStatus(`Stream-Fehler bei „${track.title}“ (Bibliothek bleibt erhalten).`, true);
+        }
+      });
     }
 
     async function playTrackFromList(list, index, useCrossfade = false) {
       if (!list || list.length === 0) return;
+      streamRetryCount = 0;
       appState.queue = list;
       appState.currentIndex = index;
       const track = appState.queue[index];
@@ -1410,13 +1563,35 @@
     function addTrackToPlaylist(plId) { const pl = appState.playlists.find((p) => p.id === plId); if (pl && appState.pendingAddTrackId && !pl.trackIds.includes(appState.pendingAddTrackId)) { pl.trackIds.push(appState.pendingAddTrackId); localStorage.setItem("dt_playlists", JSON.stringify(appState.playlists)); renderSidebarPlaylists(); } closeModal("addToPlaylistModal"); showStatus("Zur Playlist hinzugefügt", false); }
     function renderSidebarPlaylists() { const box = document.getElementById("sidebarPlaylists"); if (!box) return; box.innerHTML = appState.playlists.map((pl) => `<button onclick="openPlaylist('${pl.id}')" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-hover text-xs text-neutral-300 hover:text-white truncate transition">${escapeHtml(pl.name)}</button>`).join(""); }
     function updateSidebarCounters() { const flacCount = appState.allTracks.filter((t) => t.isFlac).length; document.getElementById("sideFavCount").textContent = `${appState.favorites.length} Titel`; document.getElementById("sideFlacCount").textContent = `${flacCount.toLocaleString("de-DE")} Titel`; const c = document.getElementById("cfgCacheCount"); if (c) c.textContent = `Geladene Titel im Speicher: ${appState.allTracks.length.toLocaleString("de-DE")}`; }
-    function clearLibraryCache() { trackMap.clear(); coverUrlCache.clear(); localStorage.removeItem("dt_ext_covers"); localStorage.removeItem("dt_player_state"); appState.allTracks = []; appState.artists = []; appState.groupedArtists = []; appState.recentAlbums = []; updateSidebarCounters(); renderCurrentView(); showStatus("Lokaler Cache geleert.", false); }
+    async function clearLibraryCache() { trackMap.clear(); coverUrlCache.clear(); localStorage.removeItem("dt_ext_covers"); localStorage.removeItem("dt_player_state"); await idbClear(); appState.allTracks = []; appState.artists = []; appState.groupedArtists = []; appState.recentAlbums = []; updateSidebarCounters(); renderCurrentView(); showStatus("Lokaler Cache geleert.", false); }
 
     function switchView(view) { appState.view = view; appState.visibleLimit = PAGE_SIZE; document.querySelectorAll(".desk-nav").forEach((el) => { const a = el.id === `nav-desk-${view}`; el.classList.toggle("bg-hover", a); el.classList.toggle("text-white", a); el.classList.toggle("text-neutral-400", !a); }); document.querySelectorAll(".mob-nav").forEach((el) => { const a = el.id === `nav-mob-${view}`; el.classList.toggle("text-white", a); el.classList.toggle("text-neutral-400", !a); }); renderCurrentView(); hydrateVisibleCovers(); savePlayerState(true); }
     function openCollection(type) { appState.collection = type === "favorites" ? { title: "Lieblingssongs", subtitle: `${appState.favorites.length} Titel`, tracks: appState.allTracks.filter((t) => appState.favorites.includes(t.id)) } : { title: "FLAC Lossless", subtitle: "Lossless-Titel", tracks: appState.allTracks.filter((t) => t.isFlac) }; appState.view = "collection"; appState.visibleLimit = PAGE_SIZE; renderCurrentView(); hydrateVisibleCovers(); }
     function openPlaylist(plId) { const pl = appState.playlists.find((p) => p.id === plId); if (!pl) return; appState.collection = { title: pl.name, subtitle: `Playlist • ${pl.trackIds.length} Titel`, tracks: pl.trackIds.map((id) => trackMap.get(id)).filter(Boolean) }; appState.view = "collection"; appState.visibleLimit = PAGE_SIZE; renderCurrentView(); hydrateVisibleCovers(); }
-    function handleSearchInput() { const val = document.getElementById("searchInput").value; document.getElementById("clearSearchBtn").classList.toggle("hidden", !val); appState.visibleLimit = PAGE_SIZE; if (appState.view !== "search") switchView("search"); else { renderCurrentView(); hydrateVisibleCovers(); } clearTimeout(appState.searchDebounceTimer); appState.searchDebounceTimer = setTimeout(() => searchNavidromeLive(val.trim()), 250); }
-    function clearSearch() { document.getElementById("searchInput").value = ""; document.getElementById("clearSearchBtn").classList.add("hidden"); appState.liveSearchResults = []; appState.liveSearchAlbums = []; appState.matchedArtists = []; renderCurrentView(); savePlayerState(true); }
+    function handleSearchInput() {
+      const val = document.getElementById("searchInput").value;
+      const trimmed = val.trim();
+      document.getElementById("clearSearchBtn").classList.toggle("hidden", !val);
+      appState.visibleLimit = PAGE_SIZE;
+      appState.searchSeq++;
+      const seq = appState.searchSeq;
+
+      clearTimeout(appState.searchDebounceTimer);
+      if (trimmed.length >= 2) {
+        appState.isSearchingLive = true;
+      } else {
+        appState.isSearchingLive = false;
+        appState.liveSearchResults = [];
+        appState.liveSearchAlbums = [];
+        appState.matchedArtists = [];
+      }
+
+      if (appState.view !== "search") switchView("search");
+      else { renderCurrentView(); hydrateVisibleCovers(); }
+
+      appState.searchDebounceTimer = setTimeout(() => searchNavidromeLive(trimmed, seq), 280);
+    }
+    function clearSearch() { appState.searchSeq++; document.getElementById("searchInput").value = ""; document.getElementById("clearSearchBtn").classList.add("hidden"); appState.isSearchingLive = false; appState.liveSearchResults = []; appState.liveSearchAlbums = []; appState.matchedArtists = []; renderCurrentView(); savePlayerState(true); }
     function setSearchFilter(f) { appState.searchFilter = f; appState.visibleLimit = PAGE_SIZE; renderCurrentView(); hydrateVisibleCovers(); }
     function setLibraryTab(t) { appState.libraryTab = t; renderCurrentView(); hydrateVisibleCovers(); }
     function handleScrollPagination() { const el = document.getElementById("contentScroll"); if (el && el.scrollTop + el.clientHeight >= el.scrollHeight - 250) { appState.visibleLimit += PAGE_SIZE; renderCurrentView(); hydrateVisibleCovers(); } }
@@ -1494,7 +1669,7 @@
 
       if (appState.view === "home") {
         const flacCount = appState.allTracks.filter((t) => t.isFlac).length;
-        container.innerHTML = `<div class="space-y-6"><div class="flex items-center justify-between gap-2"><h1 class="text-xl sm:text-2xl font-semibold text-white">Navidrome Bibliothek</h1><button onclick="syncNavidromeLibrary(false)" class="px-3 py-1.5 rounded-full bg-card hover:bg-hover border border-border text-xs text-neutral-300">Neu synchronisieren</button></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-3"><button onclick="openCollection('favorites')" class="bg-card hover:bg-hover border border-border/60 rounded-xl p-3.5 text-left transition"><p class="text-xs text-neutral-400">Favoriten</p><p class="text-lg font-medium text-white mt-0.5">${appState.favorites.length}</p></button><button onclick="openCollection('flac')" class="bg-card hover:bg-hover border border-border/60 rounded-xl p-3.5 text-left transition"><p class="text-xs text-accent">FLAC Lossless</p><p class="text-lg font-medium text-white mt-0.5">${flacCount.toLocaleString("de-DE")}</p></button><div class="bg-card border border-border/60 rounded-xl p-3.5"><p class="text-xs text-neutral-400">Künstler</p><p class="text-lg font-medium text-white mt-0.5">${appState.groupedArtists.length.toLocaleString("de-DE")}</p></div><button onclick="appState.allTracks.length > 0 ? playTrackFromList(appState.allTracks, Math.floor(Math.random() * appState.allTracks.length), false) : switchView('search')" class="bg-accent hover:bg-accentHover text-black rounded-xl p-3.5 text-left transition"><p class="text-xs font-medium opacity-80">Schnellstart</p><p class="text-base font-semibold mt-0.5">${appState.allTracks.length > 0 ? "▶ Zufallsmix" : "🔍 Suchen"}</p></button></div>${appState.recentAlbums.length > 0 ? `<div><h2 class="text-base font-medium text-white mb-3">Zuletzt hinzugefügte Alben</h2><div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">${appState.recentAlbums.slice(0, 18).map(renderAlbumCardHtml).join("")}</div></div>` : `<div class="bg-card border border-border rounded-2xl p-6 text-center space-y-3"><p class="text-sm text-neutral-300">Noch keine Navidrome-Daten geladen.</p><button onclick="openSettingsModal()" class="px-4 py-2 rounded-full bg-accent text-black font-medium text-xs">Zugangsdaten prüfen</button></div>`}${appState.allTracks.length > 0 ? `<div><h2 class="text-base font-medium text-white mb-2.5">Titel (${appState.allTracks.length.toLocaleString("de-DE")})</h2>${renderTrackList(appState.allTracks.slice(0, 50))}</div>` : ""}</div>`;
+        container.innerHTML = `<div class="space-y-6"><div class="flex items-center justify-between gap-2"><h1 class="text-xl sm:text-2xl font-semibold text-white">Navidrome Bibliothek</h1><button onclick="syncNavidromeLibrary(false, true)" class="px-3 py-1.5 rounded-full bg-card hover:bg-hover border border-border text-xs text-neutral-300">Neu synchronisieren</button></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-3"><button onclick="openCollection('favorites')" class="bg-card hover:bg-hover border border-border/60 rounded-xl p-3.5 text-left transition"><p class="text-xs text-neutral-400">Favoriten</p><p class="text-lg font-medium text-white mt-0.5">${appState.favorites.length}</p></button><button onclick="openCollection('flac')" class="bg-card hover:bg-hover border border-border/60 rounded-xl p-3.5 text-left transition"><p class="text-xs text-accent">FLAC Lossless</p><p class="text-lg font-medium text-white mt-0.5">${flacCount.toLocaleString("de-DE")}</p></button><div class="bg-card border border-border/60 rounded-xl p-3.5"><p class="text-xs text-neutral-400">Künstler</p><p class="text-lg font-medium text-white mt-0.5">${appState.groupedArtists.length.toLocaleString("de-DE")}</p></div><button onclick="appState.allTracks.length > 0 ? playTrackFromList(appState.allTracks, Math.floor(Math.random() * appState.allTracks.length), false) : switchView('search')" class="bg-accent hover:bg-accentHover text-black rounded-xl p-3.5 text-left transition"><p class="text-xs font-medium opacity-80">Schnellstart</p><p class="text-base font-semibold mt-0.5">${appState.allTracks.length > 0 ? "▶ Zufallsmix" : "🔍 Suchen"}</p></button></div>${appState.recentAlbums.length > 0 ? `<div><h2 class="text-base font-medium text-white mb-3">Zuletzt hinzugefügte Alben</h2><div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">${appState.recentAlbums.slice(0, 18).map(renderAlbumCardHtml).join("")}</div></div>` : `<div class="bg-card border border-border rounded-2xl p-6 text-center space-y-3"><p class="text-sm text-neutral-300">Noch keine Navidrome-Daten geladen.</p><button onclick="openSettingsModal()" class="px-4 py-2 rounded-full bg-accent text-black font-medium text-xs">Zugangsdaten prüfen</button></div>`}${appState.allTracks.length > 0 ? `<div><h2 class="text-base font-medium text-white mb-2.5">Titel (${appState.allTracks.length.toLocaleString("de-DE")})</h2>${renderTrackList(appState.allTracks.slice(0, 50))}</div>` : ""}</div>`;
         return;
       }
 
@@ -1506,11 +1681,11 @@
           <div class="space-y-5">
             <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
               ${["all", "flac", "mp3"].map((id) => `<button onclick="setSearchFilter('${id}')" class="px-3 py-1.5 rounded-full text-xs font-medium transition shrink-0 ${appState.searchFilter === id ? "bg-accent text-black" : "bg-card text-neutral-300 hover:bg-hover"}">${id === "all" ? "Alle" : id === "flac" ? "FLAC Lossless" : "MP3 / Standard"}</button>`).join("")}
-              <span class="text-xs text-neutral-400 ml-auto">${appState.isSearchingLive ? "Suche..." : `${appState.matchedArtists.length} Künstler • ${appState.liveSearchAlbums.length} Alben • ${tracks.length} Lieder`}</span>
+              <span class="text-xs text-neutral-400 ml-auto">${appState.isSearchingLive ? "Suche läuft..." : `${appState.matchedArtists.length} Künstler • ${appState.liveSearchAlbums.length} Alben • ${tracks.length} Lieder`}</span>
             </div>
             ${appState.matchedArtists.length > 0 ? `<div><h2 class="text-sm font-semibold text-white mb-2.5">Künstler</h2><div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">${appState.matchedArtists.map(renderArtistCardHtml).join("")}</div></div>` : ""}
             ${appState.liveSearchAlbums.length > 0 ? `<div><h2 class="text-sm font-semibold text-white mb-2.5">Alben</h2><div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">${appState.liveSearchAlbums.map(renderAlbumCardHtml).join("")}</div></div>` : ""}
-            <div><h2 class="text-sm font-semibold text-white mb-2.5">Lieder</h2>${renderTrackList(tracks)}</div>
+            <div><h2 class="text-sm font-semibold text-white mb-2.5">Lieder</h2>${appState.isSearchingLive && tracks.length === 0 ? `<p class="text-xs text-neutral-400 py-8 text-center">Suche läuft...</p>` : renderTrackList(tracks)}</div>
           </div>
         `;
         return;
@@ -1552,7 +1727,7 @@
     function hideStatus() { document.getElementById("statusBar").classList.add("hidden"); }
     function openSettingsModal(errorMsg = "") { document.getElementById("cfgBaseUrl").value = NAVIDROME_CONFIG.baseUrl; document.getElementById("cfgUsername").value = NAVIDROME_CONFIG.username; document.getElementById("cfgPassword").value = NAVIDROME_CONFIG.password; document.getElementById("cfgCrossfade").value = String(appState.crossfadeSec); document.getElementById("cfgSpeaker").value = appState.speaker; updateSidebarCounters(); const banner = document.getElementById("settingsErrorBanner"); if (errorMsg) { banner.textContent = errorMsg; banner.classList.remove("hidden"); } else banner.classList.add("hidden"); const m = document.getElementById("settingsModal"); m.classList.remove("hidden"); m.classList.add("flex"); }
     function closeModal(id) { const m = document.getElementById(id); m.classList.add("hidden"); m.classList.remove("flex"); }
-    function saveSettings(action) { NAVIDROME_CONFIG.baseUrl = (document.getElementById("cfgBaseUrl").value.trim() || DEFAULT_PROXY_URL).replace(/\/+$/, ""); NAVIDROME_CONFIG.username = document.getElementById("cfgUsername").value.trim() || NAVIDROME_CONFIG.username; NAVIDROME_CONFIG.password = document.getElementById("cfgPassword").value || NAVIDROME_CONFIG.password; appState.crossfadeSec = Number(document.getElementById("cfgCrossfade").value); appState.speaker = document.getElementById("cfgSpeaker").value; localStorage.setItem("dt_nd_proxy", NAVIDROME_CONFIG.baseUrl); localStorage.setItem("dt_nd_url", NAVIDROME_CONFIG.baseUrl); localStorage.setItem("dt_nd_user", NAVIDROME_CONFIG.username); localStorage.setItem("dt_nd_pass", NAVIDROME_CONFIG.password); localStorage.setItem("dt_crossfade", String(appState.crossfadeSec)); localStorage.setItem("dt_speaker", appState.speaker); coverUrlCache.clear(); updateCrossfadeUI(); renderSpeakerOptions(); syncNowPlayingModal(); closeModal("settingsModal"); if (action === "ping") testNavidromeConnection(true); else syncNavidromeLibrary(false); }
+    function saveSettings(action) { NAVIDROME_CONFIG.baseUrl = (document.getElementById("cfgBaseUrl").value.trim() || DEFAULT_PROXY_URL).replace(/\/+$/, ""); NAVIDROME_CONFIG.username = document.getElementById("cfgUsername").value.trim() || NAVIDROME_CONFIG.username; NAVIDROME_CONFIG.password = document.getElementById("cfgPassword").value || NAVIDROME_CONFIG.password; appState.crossfadeSec = Number(document.getElementById("cfgCrossfade").value); appState.speaker = document.getElementById("cfgSpeaker").value; localStorage.setItem("dt_nd_proxy", NAVIDROME_CONFIG.baseUrl); localStorage.setItem("dt_nd_url", NAVIDROME_CONFIG.baseUrl); localStorage.setItem("dt_nd_user", NAVIDROME_CONFIG.username); localStorage.setItem("dt_nd_pass", NAVIDROME_CONFIG.password); localStorage.setItem("dt_crossfade", String(appState.crossfadeSec)); localStorage.setItem("dt_speaker", appState.speaker); coverUrlCache.clear(); updateCrossfadeUI(); renderSpeakerOptions(); syncNowPlayingModal(); closeModal("settingsModal"); if (action === "ping") testNavidromeConnection(true); else syncNavidromeLibrary(false, true); }
     function escapeHtml(str) { return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
     function escapeAttr(str) { return String(str || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"); }
   </script>
