@@ -1332,24 +1332,6 @@
         return;
       }
 
-      const titleEl = card?.querySelector("p.text-sm, p.text-xs");
-      const artistEl = card?.querySelector("p.text-[11px]");
-      const albumTitle = card?.getAttribute("title")?.trim() || titleEl?.textContent?.trim() || "";
-      const artistName = artistEl?.textContent?.trim() || "";
-      const cacheKey = `${artistName}__${albumTitle}`.toLowerCase();
-
-      if (albumTitle && imgEl.dataset.extTried !== "1") {
-        imgEl.dataset.extTried = "1";
-        const extUrl = await fetchExternalCover(artistName, albumTitle, cacheKey);
-        if (extUrl) {
-          imgEl.src = extUrl;
-          imgEl.classList.remove("hidden");
-          const fb = parent?.querySelector(".album-cover-fallback");
-          if (fb) fb.classList.add("hidden");
-          return;
-        }
-      }
-
       imgEl.classList.add("hidden");
       const fb = parent?.querySelector(".album-cover-fallback");
       if (fb) fb.classList.remove("hidden");
@@ -1406,14 +1388,6 @@
       };
 
       setImages(coverUrl);
-      if (!track) return;
-
-      const key = `${track.artist || ""}__${track.album || ""}`.toLowerCase();
-      const extUrl = await fetchExternalCover(track.artist || "", track.album || "", key);
-      if (extUrl && appState.queue[appState.currentIndex]?.id === track.id) {
-        appState.currentCoverUrl = extUrl;
-        setImages(extUrl);
-      }
     }
 
     function openNowPlaying() { const m = document.getElementById("nowPlayingModal"); m.classList.remove("hidden"); m.classList.add("flex"); syncNowPlayingModal(); }
