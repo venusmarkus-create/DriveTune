@@ -540,6 +540,9 @@
 
     const trackMap = new Map();
     const coverUrlCache = new Map();
+    const extCoverCache = JSON.parse(localStorage.getItem("dt_ext_covers") || "{}");
+    const extCoverPending = new Set();
+
     const deckA = new Audio();
     const deckB = new Audio();
     deckA.preload = "auto";
@@ -726,6 +729,32 @@
       const url = buildSubsonicUrl("getCoverArt.view", { id: coverId, size: String(size) });
       coverUrlCache.set(key, url);
       return url;
+    }
+
+    // Automatischer Cover-Fallback über iTunes Search API (mit Cache)
+    async function fetchExternalCover(artist, album, cacheKey) {
+      if (!album || extCoverPending.has(cacheKey)) return null;
+      if (extCoverCache[cacheKey]) return extCoverCache[cacheKey];
+
+      extCoverPending.add(cacheKey);
+      try {
+        const q = encodeURIComponent(`${artist || ""} ${album}`.trim());
+        const res = await fetch(`https://itunes.apple.com/search?term=${q}&entity=album&limit=1`);
+        if (!res.ok) return null;
+        const data = await res.json();
+        const hit = data.results?.[0];
+        if (hit?.artworkUrl100) {
+          const highRes = hit.artworkUrl100.replace("100x100bb", "600x600bb");
+          extCoverCache[cacheKey] = highRes;
+          localStorage.setItem("dt_ext_covers", JSON.stringify(extCoverCache));
+          return highRes;
+        }
+      } catch {
+        // Stiller Fehler, Platzhalter bleibt
+      } finally {
+        extCoverPending.delete(cacheKey);
+      }
+      return null;
     }
 
     function getStreamUrl(songId) {
@@ -916,7 +945,6 @@
         }
 
         const allAlbums = Array.from(albumMap.values()).sort((a, b) => (b.year || 0) - (a.year || 0));
-        // Nur echte Studioalben anzeigen – Sampler & Charts komplett ausblenden
         const albums = allAlbums.filter((a) => isStrictArtistAlbum(a, cleanName));
 
         const trackArrays = await Promise.all(
@@ -970,7 +998,6 @@
           q.toLowerCase().includes(a.name.toLowerCase())
         );
 
-        // Alben sowohl aus sr.album als auch aus den gefundenen Songs ableiten (für "Ballermann Hits" usw.)
         const albumMap = new Map();
         for (const alb of (sr.album || [])) {
           albumMap.set(alb.id, {
@@ -1007,14 +1034,38 @@
       }
     }
 
-    function handleCardImgError(imgEl) {
+    async function handleCardImgError(imgEl) {
       const parent = imgEl.parentElement;
-      const fallbackId = parent?.getAttribute("data-fallback-cover-id") || parent?.closest("[data-fallback-cover-id]")?.getAttribute("data-fallback-cover-id");
+      const card = parent?.closest("[data-cover-id]");
+      const fallbackId = card?.getAttribute("data-fallback-cover-id");
+
+      // 1. Erst Navidrome-Fallback-ID versuchen
       if (fallbackId && imgEl.dataset.retried !== "1") {
         imgEl.dataset.retried = "1";
         imgEl.src = getCoverArtUrl(fallbackId, 300);
         return;
       }
+
+      // 2. Danach automatisch über iTunes nach dem fehlenden Cover suchen
+      const titleEl = card?.querySelector("p.text-sm");
+      const artistEl = card?.querySelector("p.text-xs");
+      const albumTitle = titleEl?.textContent?.trim() || "";
+      const artistName = artistEl?.textContent?.trim() || "";
+      const cacheKey = `${artistName}__${albumTitle}`.toLowerCase();
+
+      if (albumTitle && imgEl.dataset.extTried !== "1") {
+        imgEl.dataset.extTried = "1";
+        const extUrl = await fetchExternalCover(artistName, albumTitle, cacheKey);
+        if (extUrl) {
+          imgEl.src = extUrl;
+          imgEl.classList.remove("hidden");
+          const fb = parent?.querySelector(".album-cover-fallback");
+          if (fb) fb.classList.add("hidden");
+          return;
+        }
+      }
+
+      // 3. Falls auch extern nichts gefunden wurde: Platzhalter zeigen
       imgEl.classList.add("hidden");
       const fb = parent?.querySelector(".album-cover-fallback");
       if (fb) fb.classList.remove("hidden");
@@ -1267,7 +1318,7 @@
     function addTrackToPlaylist(plId) { const pl = appState.playlists.find((p) => p.id === plId); if (pl && appState.pendingAddTrackId && !pl.trackIds.includes(appState.pendingAddTrackId)) { pl.trackIds.push(appState.pendingAddTrackId); localStorage.setItem("dt_playlists", JSON.stringify(appState.playlists)); renderSidebarPlaylists(); } closeModal("addToPlaylistModal"); showStatus("Zur Playlist hinzugefügt", false); }
     function renderSidebarPlaylists() { const box = document.getElementById("sidebarPlaylists"); if (!box) return; box.innerHTML = appState.playlists.map((pl) => `<button onclick="openPlaylist('${pl.id}')" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-hover text-xs text-neutral-300 hover:text-white truncate transition">${escapeHtml(pl.name)}</button>`).join(""); }
     function updateSidebarCounters() { const flacCount = appState.allTracks.filter((t) => t.isFlac).length; document.getElementById("sideFavCount").textContent = `${appState.favorites.length} Titel`; document.getElementById("sideFlacCount").textContent = `${flacCount.toLocaleString("de-DE")} Titel`; const c = document.getElementById("cfgCacheCount"); if (c) c.textContent = `Geladene Titel im Speicher: ${appState.allTracks.length.toLocaleString("de-DE")}`; }
-    function clearLibraryCache() { trackMap.clear(); coverUrlCache.clear(); appState.allTracks = []; appState.artists = []; appState.groupedArtists = []; appState.recentAlbums = []; updateSidebarCounters(); renderCurrentView(); showStatus("Lokaler Cache geleert.", false); }
+    function clearLibraryCache() { trackMap.clear(); coverUrlCache.clear(); localStorage.removeItem("dt_ext_covers"); appState.allTracks = []; appState.artists = []; appState.groupedArtists = []; appState.recentAlbums = []; updateSidebarCounters(); renderCurrentView(); showStatus("Lokaler Cache geleert.", false); }
 
     function switchView(view) { appState.view = view; appState.visibleLimit = PAGE_SIZE; document.querySelectorAll(".desk-nav").forEach((el) => { const a = el.id === `nav-desk-${view}`; el.classList.toggle("bg-hover", a); el.classList.toggle("text-white", a); el.classList.toggle("text-neutral-400", !a); }); document.querySelectorAll(".mob-nav").forEach((el) => { const a = el.id === `nav-mob-${view}`; el.classList.toggle("text-white", a); el.classList.toggle("text-neutral-400", !a); }); renderCurrentView(); hydrateVisibleCovers(); }
     function openCollection(type) { appState.collection = type === "favorites" ? { title: "Lieblingssongs", subtitle: `${appState.favorites.length} Titel`, tracks: appState.allTracks.filter((t) => appState.favorites.includes(t.id)) } : { title: "FLAC Lossless", subtitle: "Lossless-Titel", tracks: appState.allTracks.filter((t) => t.isFlac) }; appState.view = "collection"; appState.visibleLimit = PAGE_SIZE; renderCurrentView(); hydrateVisibleCovers(); }
