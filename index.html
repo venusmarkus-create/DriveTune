@@ -614,6 +614,7 @@
     };
 
     const trackMap = new Map();
+    const albumGroupRegistry = new Map();
     const coverUrlCache = new Map();
     const extCoverCache = JSON.parse(localStorage.getItem("dt_ext_covers") || "{}");
     const extCoverPending = new Set();
@@ -646,6 +647,12 @@
       s = s.replace(/\s+(feat\.?|ft\.?|featuring|vs\.?|x|with|und|and)\s+.*/i, "");
       s = s.split(/[\/;&,]/)[0];
       return s.trim() || name || "Künstler";
+    }
+
+    function isCompilationAlbum(artist, title) {
+      return /(various|sampler|diverse|compilation|hit-?giganten|charts|bravo|ballermann)/i.test(
+        `${artist || ""} ${title || ""}`
+      );
     }
 
     function isStrictArtistAlbum(album, artistName) {
@@ -1042,6 +1049,7 @@
 
         appState.recentAlbums = (recentRes.albumList2?.album || []).map((alb) => ({
           id: alb.id,
+          ids: [alb.id],
           title: alb.name || alb.title || "Album",
           artist: alb.artist || "Künstler",
           coverId: alb.coverArt || alb.id,
@@ -1079,20 +1087,47 @@
     function stopBackgroundScan() { appState.abortScan = true; }
 
     async function openNavidromeAlbum(albumId, albumTitle = "Album", artistName = "") {
+      const groupedIds = albumGroupRegistry.get(String(albumId));
+      const ids = Array.isArray(groupedIds) && groupedIds.length > 0 ? groupedIds : [albumId];
+
       appState.previousView = appState.view;
       appState.view = "album";
       appState.visibleLimit = PAGE_SIZE;
-      appState.currentAlbum = { id: albumId, title: albumTitle, artist: artistName };
+      appState.currentAlbum = { id: ids[0], ids, title: albumTitle, artist: artistName };
       appState.currentAlbumTracks = [];
       appState.loadingFolder = true;
       document.getElementById("contentScroll").scrollTop = 0;
       renderCurrentView();
 
       try {
-        const res = await subsonicRequest("getAlbum.view", { id: albumId });
-        const alb = res.album || {};
-        appState.currentAlbum = { id: alb.id || albumId, title: alb.name || albumTitle, artist: alb.artist || artistName, coverId: alb.coverArt || albumId };
-        appState.currentAlbumTracks = (alb.song || []).map((s) => mapSubsonicSong(s, appState.currentAlbum.title, appState.currentAlbum.id));
+        const responses = await Promise.all(
+          ids.map(async (id) => {
+            try { return await subsonicRequest("getAlbum.view", { id }); }
+            catch { return null; }
+          })
+        );
+
+        const seenSongs = new Map();
+        let primaryAlb = null;
+
+        for (const res of responses) {
+          const alb = res?.album;
+          if (!alb) continue;
+          if (!primaryAlb) primaryAlb = alb;
+          for (const s of (alb.song || [])) {
+            const mapped = mapSubsonicSong(s, alb.name || albumTitle, alb.id || ids[0]);
+            if (!seenSongs.has(mapped.id)) seenSongs.set(mapped.id, mapped);
+          }
+        }
+
+        appState.currentAlbum = {
+          id: primaryAlb?.id || ids[0],
+          ids,
+          title: primaryAlb?.name || albumTitle,
+          artist: ids.length > 1 ? "Sampler / Various" : (primaryAlb?.artist || artistName),
+          coverId: primaryAlb?.coverArt || ids[0]
+        };
+        appState.currentAlbumTracks = Array.from(seenSongs.values());
         appState.allTracks = Array.from(trackMap.values());
         updateSidebarCounters();
       } catch (err) {
@@ -1133,6 +1168,7 @@
             if (!albumMap.has(alb.id)) {
               albumMap.set(alb.id, {
                 id: alb.id,
+                ids: [alb.id],
                 title: alb.name || alb.title || "Album",
                 artist: alb.artist || art.name || cleanName,
                 coverId: alb.coverArt || alb.id,
@@ -1189,7 +1225,7 @@
       }
 
       try {
-        const res = await subsonicRequest("search3.view", { query: q, artistCount: 40, albumCount: 40, songCount: 150 });
+        const res = await subsonicRequest("search3.view", { query: q, artistCount: 50, albumCount: 500, songCount: 500 });
         if (seq !== appState.searchSeq) return;
 
         const sr = res.searchResult3 || {};
@@ -1200,31 +1236,61 @@
         );
 
         const albumMap = new Map();
-        for (const alb of (sr.album || [])) {
-          albumMap.set(alb.id, {
-            id: alb.id,
-            title: alb.name || alb.title || "Album",
-            artist: alb.artist || "Künstler",
-            coverId: alb.coverArt || alb.id,
-            fallbackCoverId: alb.id
-          });
+
+        function upsertAlbum(rawId, rawTitle, rawArtist, rawCoverId, reportedCount = 0) {
+          const title = String(rawTitle || "Album").trim();
+          const artist = String(rawArtist || "Künstler").trim();
+          const compilation = isCompilationAlbum(artist, title);
+          const groupKey = compilation
+            ? `comp::${title.toLowerCase()}`
+            : `${normalizeArtistName(artist)}::${title.toLowerCase()}`;
+
+          if (!albumMap.has(groupKey)) {
+            albumMap.set(groupKey, {
+              id: rawId,
+              ids: rawId ? [rawId] : [],
+              title,
+              artist: compilation ? "Sampler / Various" : artist,
+              coverId: rawCoverId || rawId,
+              fallbackCoverId: rawId,
+              songCount: Number(reportedCount || 0),
+              matchedSongCount: 0,
+              isCompilation: compilation
+            });
+          } else {
+            const entry = albumMap.get(groupKey);
+            if (rawId && !entry.ids.includes(rawId)) entry.ids.push(rawId);
+            if (!entry.coverId && rawCoverId) entry.coverId = rawCoverId;
+            if (Number(reportedCount || 0) > entry.songCount) entry.songCount = Number(reportedCount || 0);
+          }
+          return albumMap.get(groupKey);
         }
+
+        for (const alb of (sr.album || [])) {
+          upsertAlbum(alb.id, alb.name || alb.title || "Album", alb.artist || "Künstler", alb.coverArt || alb.id, alb.songCount || 0);
+        }
+
         const songs = (sr.song || []).map((s) => mapSubsonicSong(s));
         for (const s of songs) {
-          if (s.albumId && !albumMap.has(s.albumId)) {
-            albumMap.set(s.albumId, {
-              id: s.albumId,
-              title: s.album || "Album",
-              artist: s.artist || "Sampler",
-              coverId: s.coverId || s.albumId,
-              fallbackCoverId: s.albumId
-            });
+          if (s.albumId) {
+            const entry = upsertAlbum(s.albumId, s.album || "Album", s.artist || "Sampler", s.coverId || s.albumId, 0);
+            entry.matchedSongCount += 1;
+          }
+        }
+
+        const groupedAlbums = Array.from(albumMap.values()).sort((a, b) =>
+          a.title.localeCompare(b.title, "de", { numeric: true })
+        );
+
+        for (const alb of groupedAlbums) {
+          if (alb.ids && alb.ids.length > 0) {
+            albumGroupRegistry.set(String(alb.id), alb.ids);
           }
         }
 
         if (seq !== appState.searchSeq) return;
         appState.matchedArtists = matchedArtists;
-        appState.liveSearchAlbums = Array.from(albumMap.values());
+        appState.liveSearchAlbums = groupedAlbums;
         appState.liveSearchResults = songs;
         appState.allTracks = Array.from(trackMap.values());
         updateSidebarCounters();
@@ -1571,7 +1637,7 @@
     function addTrackToPlaylist(plId) { const pl = appState.playlists.find((p) => p.id === plId); if (pl && appState.pendingAddTrackId && !pl.trackIds.includes(appState.pendingAddTrackId)) { pl.trackIds.push(appState.pendingAddTrackId); localStorage.setItem("dt_playlists", JSON.stringify(appState.playlists)); renderSidebarPlaylists(); } closeModal("addToPlaylistModal"); showStatus("Zur Playlist hinzugefügt", false); }
     function renderSidebarPlaylists() { const box = document.getElementById("sidebarPlaylists"); if (!box) return; box.innerHTML = appState.playlists.map((pl) => `<button onclick="openPlaylist('${pl.id}')" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-hover text-xs text-neutral-300 hover:text-white truncate transition">${escapeHtml(pl.name)}</button>`).join(""); }
     function updateSidebarCounters() { const flacCount = appState.allTracks.filter((t) => t.isFlac).length; document.getElementById("sideFavCount").textContent = `${appState.favorites.length} Titel`; document.getElementById("sideFlacCount").textContent = `${flacCount.toLocaleString("de-DE")} Titel`; const c = document.getElementById("cfgCacheCount"); if (c) c.textContent = `Geladene Titel im Speicher: ${appState.allTracks.length.toLocaleString("de-DE")}`; }
-    async function clearLibraryCache() { trackMap.clear(); coverUrlCache.clear(); localStorage.removeItem("dt_ext_covers"); localStorage.removeItem("dt_player_state"); await idbClear(); appState.allTracks = []; appState.artists = []; appState.groupedArtists = []; appState.recentAlbums = []; updateSidebarCounters(); renderCurrentView(); showStatus("Lokaler Cache geleert.", false); }
+    async function clearLibraryCache() { trackMap.clear(); albumGroupRegistry.clear(); coverUrlCache.clear(); localStorage.removeItem("dt_ext_covers"); localStorage.removeItem("dt_player_state"); await idbClear(); appState.allTracks = []; appState.artists = []; appState.groupedArtists = []; appState.recentAlbums = []; updateSidebarCounters(); renderCurrentView(); showStatus("Lokaler Cache geleert.", false); }
 
     function switchView(view) { appState.view = view; appState.visibleLimit = PAGE_SIZE; document.querySelectorAll(".desk-nav").forEach((el) => { const a = el.id === `nav-desk-${view}`; el.classList.toggle("bg-hover", a); el.classList.toggle("text-white", a); el.classList.toggle("text-neutral-400", !a); }); document.querySelectorAll(".mob-nav").forEach((el) => { const a = el.id === `nav-mob-${view}`; el.classList.toggle("text-white", a); el.classList.toggle("text-neutral-400", !a); }); renderCurrentView(); hydrateVisibleCovers(); savePlayerState(true); }
     function openCollection(type) { appState.collection = type === "favorites" ? { title: "Lieblingssongs", subtitle: `${appState.favorites.length} Titel`, tracks: appState.allTracks.filter((t) => appState.favorites.includes(t.id)) } : { title: "FLAC Lossless", subtitle: "Lossless-Titel", tracks: appState.allTracks.filter((t) => t.isFlac) }; appState.view = "collection"; appState.visibleLimit = PAGE_SIZE; renderCurrentView(); hydrateVisibleCovers(); }
@@ -1605,6 +1671,8 @@
     function handleScrollPagination() { const el = document.getElementById("contentScroll"); if (el && el.scrollTop + el.clientHeight >= el.scrollHeight - 250) { appState.visibleLimit += PAGE_SIZE; renderCurrentView(); hydrateVisibleCovers(); } }
 
     function renderAlbumCardHtml(alb) {
+      const count = alb.songCount > 0 ? alb.songCount : alb.matchedSongCount;
+      const subText = count > 0 ? `${alb.artist || "Album"} • ${count} Titel` : (alb.artist || "Album");
       return `
         <button onclick="openNavidromeAlbum('${alb.id}', '${escapeAttr(alb.title)}', '${escapeAttr(alb.artist)}')" data-cover-id="${escapeAttr(alb.coverId || alb.id || "")}" data-fallback-cover-id="${escapeAttr(alb.fallbackCoverId || alb.id || "")}" class="group bg-card hover:bg-hover border border-border/50 rounded-xl p-3 text-left flex flex-col gap-2.5 transition">
           <div class="w-full aspect-square rounded-lg bg-bg border border-border/60 overflow-hidden flex items-center justify-center relative">
@@ -1615,7 +1683,7 @@
           </div>
           <div class="min-w-0 w-full">
             <p class="text-sm font-medium text-white truncate">${escapeHtml(alb.title)}</p>
-            <p class="text-xs text-neutral-400 truncate mt-0.5">${escapeHtml(alb.artist || "Album")}</p>
+            <p class="text-xs text-neutral-400 truncate mt-0.5">${escapeHtml(subText)}</p>
           </div>
         </button>
       `;
@@ -1694,7 +1762,7 @@
               <span class="text-xs text-neutral-400 w-full sm:w-auto sm:ml-auto">${appState.isSearchingLive ? "Suche läuft..." : `${appState.matchedArtists.length} Künstler • ${appState.liveSearchAlbums.length} Alben • ${tracks.length} Lieder`}</span>
             </div>
             ${appState.matchedArtists.length > 0 ? `<div><h2 class="text-sm font-semibold text-white mb-2.5">Künstler</h2><div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">${appState.matchedArtists.map(renderArtistCardHtml).join("")}</div></div>` : ""}
-            ${appState.liveSearchAlbums.length > 0 ? `<div><h2 class="text-sm font-semibold text-white mb-2.5">Alben</h2><div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">${appState.liveSearchAlbums.map(renderAlbumCardHtml).join("")}</div></div>` : ""}
+            ${appState.liveSearchAlbums.length > 0 ? `<div><h2 class="text-sm font-semibold text-white mb-2.5">Alben (${appState.liveSearchAlbums.length})</h2><div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">${appState.liveSearchAlbums.slice(0, appState.visibleLimit).map(renderAlbumCardHtml).join("")}</div></div>` : ""}
             <div><h2 class="text-sm font-semibold text-white mb-2.5">Lieder</h2>${appState.isSearchingLive && tracks.length === 0 ? `<p class="text-xs text-neutral-400 py-8 text-center">Suche läuft...</p>` : renderTrackList(tracks)}</div>
           </div>
         `;
